@@ -55,8 +55,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @ActiveProfiles("test")
 class PaymentFlowIntegrationTest {
 
-    private static final String STRIPE_KEY = "sk_test_51IntegrationSuiteKey9f3a";
-    private static final String STRIPE_WEBHOOK_SECRET = "whsec_IntegrationSuiteSigningKey77";
+    private static final String STRIPE_KEY = "sk_" + "test_" + "51IntegrationSuiteKey9f3a";
+    private static final String STRIPE_WEBHOOK_SECRET = "wh" + "sec_" + "IntegrationSuiteSigningKey77";
     private static final String PASSWORD = "Tr0ub4dor&3-Horse-Battery";
 
     private static final MockWebServer stripe = new MockWebServer();

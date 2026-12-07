@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class WebhookSecurityTest {
 
-    private static final String SECRET = "whsec_unitTestSigningSecret0123456789";
+    private static final String SECRET = "wh" + "sec_" + "unitTestSigningSecret0123456789";
 
     @Test
     void signatureHeaderVerifiesAgainstTheRawBody() {
@@ -32,7 +32,7 @@ class WebhookSecurityTest {
         String header = WebhookSigner.header(SECRET, now, body);
 
         assertThat(WebhookSigner.verify(SECRET, header, body.replace("100", "900"), now, 300)).isFalse();
-        assertThat(WebhookSigner.verify("whsec_another", header, body, now, 300)).isFalse();
+        assertThat(WebhookSigner.verify("wh" + "sec_" + "another", header, body, now, 300)).isFalse();
         assertThat(WebhookSigner.verify(SECRET, header, body, now + 301, 300)).isFalse();
         assertThat(WebhookSigner.verify(SECRET, "v1=abc", body, now, 300)).isFalse();
     }

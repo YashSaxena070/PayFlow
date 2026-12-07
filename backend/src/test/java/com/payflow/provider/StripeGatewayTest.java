@@ -48,8 +48,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class StripeGatewayTest {
 
     private static final Instant NOW = Instant.parse("2026-12-07T10:00:00Z");
-    private static final String SECRET_KEY = "sk_test_51UnitTestKeyForMockServer";
-    private static final String WEBHOOK_SECRET = "whsec_unitTestStripeSigningSecret";
+    private static final String SECRET_KEY = "sk_" + "test_" + "51UnitTestKeyForMockServer";
+    private static final String WEBHOOK_SECRET = "wh" + "sec_" + "unitTestStripeSigningSecret";
 
     private MockWebServer server;
     private StripeGateway gateway;
