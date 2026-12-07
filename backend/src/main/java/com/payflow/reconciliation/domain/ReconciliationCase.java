@@ -1,28 +1,42 @@
 package com.payflow.reconciliation.domain;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.payflow.payment.domain.Payment;
-import com.payflow.payment.domain.PaymentAttempt;
-import jakarta.persistence.*;
+import com.payflow.common.persistence.AssignedIdEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
 import java.time.Instant;
 import java.util.UUID;
 
+/** Something FluxPay could not settle automatically and an operator should look at. */
 @Entity
 @Table(name = "reconciliation_cases")
-public class ReconciliationCase {
+public class ReconciliationCase extends AssignedIdEntity {
+
+    public static final String OPEN = "OPEN";
+    public static final String RESOLVED = "RESOLVED";
 
     @Id
     private UUID id;
 
-    @JsonIgnore
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "payment_id", nullable = false)
-    private Payment payment;
+    @Column(name = "merchant_id", nullable = false, updatable = false)
+    private UUID merchantId;
 
-    @JsonIgnore
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "attempt_id")
-    private PaymentAttempt attempt;
+    @Column(name = "payment_id", nullable = false, updatable = false)
+    private UUID paymentId;
+
+    @Column(name = "attempt_id", updatable = false)
+    private UUID attemptId;
+
+    @Column(name = "refund_id", updatable = false)
+    private UUID refundId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "case_type", nullable = false, length = 50, updatable = false)
+    private CaseType caseType;
 
     @Column(name = "expected_status", nullable = false, length = 50)
     private String expectedStatus;
@@ -31,104 +45,71 @@ public class ReconciliationCase {
     private String providerStatus;
 
     @Column(name = "case_status", nullable = false, length = 50)
-    private String caseStatus; // OPEN, RESOLVED, AUTO_RESOLVED
+    private String caseStatus;
 
+    @Enumerated(EnumType.STRING)
     @Column(length = 50)
-    private String resolution;
+    private CaseResolution resolution;
 
     @Column(name = "resolution_reason", length = 500)
     private String resolutionReason;
 
-    @Column(name = "created_at", nullable = false)
+    @Column(columnDefinition = "TEXT")
+    private String details;
+
+    @Column(name = "resolved_by", length = 255)
+    private String resolvedBy;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
     @Column(name = "resolved_at")
     private Instant resolvedAt;
 
-    public ReconciliationCase() {}
+    protected ReconciliationCase() {
+    }
 
-    public ReconciliationCase(UUID id, Payment payment, PaymentAttempt attempt, String expectedStatus,
-                              String providerStatus, String caseStatus, String resolutionReason) {
-        this.id = id != null ? id : UUID.randomUUID();
-        this.payment = payment;
-        this.attempt = attempt;
+    public ReconciliationCase(UUID merchantId, UUID paymentId, UUID attemptId, UUID refundId, CaseType caseType,
+                              String expectedStatus, String providerStatus, String details, Instant now) {
+        this.id = UUID.randomUUID();
+        this.merchantId = merchantId;
+        this.paymentId = paymentId;
+        this.attemptId = attemptId;
+        this.refundId = refundId;
+        this.caseType = caseType;
         this.expectedStatus = expectedStatus;
-        this.providerStatus = providerStatus;
-        this.caseStatus = caseStatus != null ? caseStatus : "OPEN";
-        this.resolutionReason = resolutionReason;
-        this.createdAt = Instant.now();
+        this.providerStatus = providerStatus == null || providerStatus.length() <= 50 ? providerStatus
+                : providerStatus.substring(0, 50);
+        this.details = details;
+        this.caseStatus = OPEN;
+        this.createdAt = now;
     }
 
-    public UUID getId() {
-        return id;
-    }
-
-    @JsonIgnore
-    public Payment getPayment() {
-        return payment;
-    }
-
-    @JsonIgnore
-    public PaymentAttempt getAttempt() {
-        return attempt;
-    }
-
-    @Transient
-    public UUID getPaymentId() {
-        return payment != null ? payment.getId() : null;
-    }
-
-    @Transient
-    public UUID getAttemptId() {
-        return attempt != null ? attempt.getId() : null;
-    }
-
-    public String getExpectedStatus() {
-        return expectedStatus;
-    }
-
-    public String getProviderStatus() {
-        return providerStatus;
-    }
-
-    public void setProviderStatus(String providerStatus) {
-        this.providerStatus = providerStatus;
-    }
-
-    public String getCaseStatus() {
-        return caseStatus;
-    }
-
-    public void setCaseStatus(String caseStatus) {
-        this.caseStatus = caseStatus;
-    }
-
-    public String getResolution() {
-        return resolution;
-    }
-
-    public void setResolution(String resolution) {
+    public void resolve(CaseResolution resolution, String reason, String resolvedBy, Instant now) {
+        this.caseStatus = RESOLVED;
         this.resolution = resolution;
+        this.resolutionReason = reason == null || reason.length() <= 500 ? reason : reason.substring(0, 500);
+        this.resolvedBy = resolvedBy;
+        this.resolvedAt = now;
     }
 
-    public String getResolutionReason() {
-        return resolutionReason;
+    public boolean isOpen() {
+        return OPEN.equals(caseStatus);
     }
 
-    public void setResolutionReason(String resolutionReason) {
-        this.resolutionReason = resolutionReason;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
-    }
-
-    public Instant getResolvedAt() {
-        return resolvedAt;
-    }
-
-    public void setResolvedAt(Instant resolvedAt) {
-        this.resolvedAt = resolvedAt;
-    }
+    public UUID getId() { return id; }
+    public UUID getMerchantId() { return merchantId; }
+    public UUID getPaymentId() { return paymentId; }
+    public UUID getAttemptId() { return attemptId; }
+    public UUID getRefundId() { return refundId; }
+    public CaseType getCaseType() { return caseType; }
+    public String getExpectedStatus() { return expectedStatus; }
+    public String getProviderStatus() { return providerStatus; }
+    public String getCaseStatus() { return caseStatus; }
+    public CaseResolution getResolution() { return resolution; }
+    public String getResolutionReason() { return resolutionReason; }
+    public String getDetails() { return details; }
+    public String getResolvedBy() { return resolvedBy; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getResolvedAt() { return resolvedAt; }
 }
-

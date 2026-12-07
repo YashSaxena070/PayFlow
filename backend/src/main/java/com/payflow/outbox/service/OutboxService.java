@@ -1,41 +1,43 @@
 package com.payflow.outbox.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.payflow.common.json.Json;
 import com.payflow.outbox.domain.OutboxEvent;
 import com.payflow.outbox.repository.OutboxEventRepository;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.UUID;
 
+/** Writes events in the caller's transaction so state changes and their events commit or roll back together. */
 @Service
 public class OutboxService {
 
-    private static final Logger log = LoggerFactory.getLogger(OutboxService.class);
+    public static final String API_VERSION = "2026-12-01";
 
-    private final OutboxEventRepository outboxEventRepository;
-    private final ObjectMapper objectMapper;
+    private final OutboxEventRepository repository;
+    private final Clock clock;
 
-    public OutboxService(OutboxEventRepository outboxEventRepository, ObjectMapper objectMapper) {
-        this.outboxEventRepository = outboxEventRepository;
-        this.objectMapper = objectMapper;
+    public OutboxService(OutboxEventRepository repository, Clock clock) {
+        this.repository = repository;
+        this.clock = clock;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recordEvent(String aggregateType, UUID aggregateId, String eventType, Object eventData) {
-        try {
-            String payloadJson = objectMapper.writeValueAsString(eventData);
-            OutboxEvent event = new OutboxEvent(UUID.randomUUID(), aggregateType, aggregateId, eventType, payloadJson);
-            outboxEventRepository.save(event);
-            log.debug("Recorded outbox event: {} for aggregate {}/{}", eventType, aggregateType, aggregateId);
-        } catch (JsonProcessingException e) {
-            log.error("Failed to serialize outbox event payload for {}/{}", aggregateType, aggregateId, e);
-            throw new RuntimeException("Could not serialize outbox event", e);
-        }
+    public OutboxEvent record(UUID merchantId, String aggregateType, UUID aggregateId, String eventType, Object object) {
+        UUID id = UUID.randomUUID();
+        Instant now = clock.instant();
+        ObjectNode envelope = Json.object();
+        envelope.put("id", id.toString());
+        envelope.put("type", eventType);
+        envelope.put("apiVersion", API_VERSION);
+        envelope.put("createdAt", now.toString());
+        envelope.put("merchantId", merchantId == null ? null : merchantId.toString());
+        envelope.putObject("data").set("object", Json.mapper().valueToTree(object));
+        return repository.save(new OutboxEvent(id, merchantId, aggregateType, aggregateId, eventType,
+                Json.write(envelope), now));
     }
 }
-

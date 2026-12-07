@@ -1,21 +1,17 @@
 package com.payflow.payment.domain;
 
+/**
+ * Lifecycle of one try at one gateway. ERROR means the gateway could not start the payment, so the customer
+ * never saw it and no money can have moved.
+ */
 public enum AttemptStatus {
-    CREATED,
-    SUBMITTED,
-    REQUIRES_ACTION,
-    PENDING,
-    SUCCEEDED,
-    FAILED,
-    UNKNOWN,
-    RECONCILIATION_REQUIRED;
+    INITIATING, REQUIRES_ACTION, PROCESSING, SUCCEEDED, FAILED, CANCELLED, EXPIRED, ERROR;
 
-    public boolean isTerminal() {
-        return this == SUCCEEDED || this == FAILED;
+    public boolean isActive() {
+        return this == INITIATING || this == REQUIRES_ACTION || this == PROCESSING;
     }
 
-    public boolean isAmbiguous() {
-        return this == UNKNOWN || this == RECONCILIATION_REQUIRED || this == PENDING;
+    public boolean isFinal() {
+        return !isActive();
     }
 }
-

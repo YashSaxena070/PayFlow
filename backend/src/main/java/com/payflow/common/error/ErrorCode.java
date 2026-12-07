@@ -5,19 +5,43 @@ import org.springframework.http.HttpStatus;
 public enum ErrorCode {
     INVALID_REQUEST(HttpStatus.BAD_REQUEST, "The request was invalid or malformed"),
     VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "Validation failed for one or more fields"),
+    IDEMPOTENCY_KEY_REQUIRED(HttpStatus.BAD_REQUEST, "An Idempotency-Key header is required for this request"),
+
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "Authentication credentials are missing or invalid"),
-    FORBIDDEN(HttpStatus.FORBIDDEN, "Access to the requested resource is denied"),
-    RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "The requested resource was not found"),
-    IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT, "Idempotency key was already used with a different request payload"),
-    STATE_TRANSITION_CONFLICT(HttpStatus.CONFLICT, "The requested state transition is not allowed from current state"),
-    PAYMENT_NOT_REFUNDABLE(HttpStatus.UNPROCESSABLE_ENTITY, "Payment cannot be refunded in current state"),
-    REFUND_EXCEEDS_PAYMENT_AMOUNT(HttpStatus.UNPROCESSABLE_ENTITY, "Refund amount exceeds refundable balance"),
-    REFUND_EXCEEDS_BALANCE(HttpStatus.UNPROCESSABLE_ENTITY, "Refund amount exceeds remaining captured refundable balance"),
+    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Invalid email or password"),
     WEBHOOK_SIGNATURE_INVALID(HttpStatus.UNAUTHORIZED, "Webhook signature verification failed"),
-    PROVIDER_ERROR(HttpStatus.BAD_GATEWAY, "The upstream payment provider returned an error"),
-    PROVIDER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Payment provider is currently unavailable or circuit open"),
-    CIRCUIT_BREAKER_OPEN(HttpStatus.SERVICE_UNAVAILABLE, "Circuit breaker is open for payment provider"),
+    CHECKOUT_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "The checkout link is invalid or has expired"),
+
+    FORBIDDEN(HttpStatus.FORBIDDEN, "You do not have permission to perform this action"),
+    ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "This account is disabled"),
+    SIGNUP_DISABLED(HttpStatus.FORBIDDEN, "Self-service sign up is disabled on this deployment"),
+
+    RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "The requested resource was not found"),
+
+    CONFLICT(HttpStatus.CONFLICT, "The request conflicts with the current state of the resource"),
+    EMAIL_ALREADY_REGISTERED(HttpStatus.CONFLICT, "An account with this email already exists"),
+    IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT, "This Idempotency-Key was already used with a different request"),
+    IDEMPOTENCY_IN_PROGRESS(HttpStatus.CONFLICT, "A request with this Idempotency-Key is still being processed"),
+    CONCURRENT_MODIFICATION(HttpStatus.CONFLICT, "The resource was modified concurrently, retry the request"),
+    STATE_TRANSITION_CONFLICT(HttpStatus.CONFLICT, "The requested change is not allowed in the current state"),
+
+    CHECKOUT_EXPIRED(HttpStatus.GONE, "This checkout session has expired"),
+    ACCOUNT_LOCKED(HttpStatus.LOCKED, "Too many failed sign-in attempts. Try again later"),
+
+    NO_ELIGIBLE_CONNECTOR(HttpStatus.UNPROCESSABLE_ENTITY, "No configured gateway can accept this payment"),
+    CONNECTOR_NOT_CONFIGURED(HttpStatus.UNPROCESSABLE_ENTITY, "The gateway connector is not configured"),
+    CONNECTOR_MODE_NOT_ALLOWED(HttpStatus.UNPROCESSABLE_ENTITY, "Live credentials are not allowed in a sandbox deployment"),
+    PAYMENT_NOT_REFUNDABLE(HttpStatus.UNPROCESSABLE_ENTITY, "Payment cannot be refunded in its current state"),
+    REFUND_EXCEEDS_BALANCE(HttpStatus.UNPROCESSABLE_ENTITY, "Refund amount exceeds the refundable balance"),
+    PAYMENT_NOT_RETRYABLE(HttpStatus.UNPROCESSABLE_ENTITY, "Payment cannot be retried in its current state"),
+    MAX_ATTEMPTS_REACHED(HttpStatus.UNPROCESSABLE_ENTITY, "The maximum number of attempts for this payment was reached"),
+    LAST_ADMIN(HttpStatus.UNPROCESSABLE_ENTITY, "A merchant must keep at least one admin"),
+    PASSWORD_POLICY(HttpStatus.UNPROCESSABLE_ENTITY, "Password does not meet the password policy"),
+
     RATE_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "Request rate limit exceeded"),
+
+    PROVIDER_ERROR(HttpStatus.BAD_GATEWAY, "The payment gateway returned an error"),
+    PROVIDER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "The payment gateway is currently unavailable"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An internal error occurred");
 
     private final HttpStatus httpStatus;
@@ -36,4 +60,3 @@ public enum ErrorCode {
         return defaultMessage;
     }
 }
-

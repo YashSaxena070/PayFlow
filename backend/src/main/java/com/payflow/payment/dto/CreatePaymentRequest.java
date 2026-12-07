@@ -1,40 +1,34 @@
 package com.payflow.payment.dto;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
+import java.util.Map;
+
+/**
+ * Creates a payment and starts it at the gateway the router picks.
+ *
+ * @param amount           amount in minor units of the currency (paise, cents)
+ * @param paymentMethod    CARD, UPI, NETBANKING, WALLET, PAYLATER or BANK_TRANSFER; omit to let the customer choose
+ * @param returnUrl        where the hosted checkout sends the customer when the payment is final
+ * @param connector        force one connector (skips routing rules and failover)
+ * @param expiresInMinutes how long the customer has to pay (5 minutes to 7 days, default 30 minutes)
+ */
 public record CreatePaymentRequest(
-        @NotBlank(message = "orderId is required")
-        @Size(max = 100, message = "orderId cannot exceed 100 characters")
-        String orderId,
-
-        @NotNull(message = "amountMinor is required")
-        @Min(value = 1, message = "amountMinor must be greater than zero")
-        Long amountMinor,
-
-        @NotBlank(message = "currency is required")
-        @Size(min = 3, max = 3, message = "currency must be a 3-letter ISO code")
-        String currency,
-
-        @NotBlank(message = "paymentMethod is required")
+        @NotNull @Positive Long amount,
+        @NotBlank String currency,
+        @Size(max = 100) String orderId,
+        @Size(max = 500) String description,
         String paymentMethod,
-
-        String returnUrl,
-
-        String testScenario,
-
-        String preferredProvider
+        @Valid CustomerRequest customer,
+        @Size(max = 1000) String returnUrl,
+        Map<String, String> metadata,
+        String connector,
+        @Min(5) @Max(10080) Integer expiresInMinutes
 ) {
-    public CreatePaymentRequest(
-            String orderId,
-            Long amountMinor,
-            String currency,
-            String paymentMethod,
-            String returnUrl,
-            String testScenario) {
-        this(orderId, amountMinor, currency, paymentMethod, returnUrl, testScenario, null);
-    }
 }
-

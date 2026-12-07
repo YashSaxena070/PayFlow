@@ -1,9 +1,14 @@
 package com.payflow.provider.domain;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
 import java.time.Instant;
 import java.util.UUID;
 
+/** A gateway known to the platform. Rows are seeded by migrations; one per {@link GatewayCode}. */
 @Entity
 @Table(name = "providers")
 public class Provider {
@@ -18,7 +23,7 @@ public class Provider {
     private String displayName;
 
     @Column(nullable = false)
-    private boolean enabled = true;
+    private boolean enabled;
 
     @Column(name = "adapter_type", nullable = false, length = 50)
     private String adapterType;
@@ -26,54 +31,17 @@ public class Provider {
     @Column(name = "capabilities_json", nullable = false, columnDefinition = "TEXT")
     private String capabilitiesJson;
 
-    @Column(name = "created_at", nullable = false)
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    public Provider() {}
-
-    public Provider(UUID id, String code, String displayName, boolean enabled) {
-        this(id, code, displayName, enabled, code.toLowerCase(), "{}");
+    protected Provider() {
     }
 
-    public Provider(UUID id, String code, String displayName, boolean enabled, String adapterType, String capabilitiesJson) {
-        this.id = id != null ? id : UUID.randomUUID();
-        this.code = code;
-        this.displayName = displayName;
-        this.enabled = enabled;
-        this.adapterType = adapterType;
-        this.capabilitiesJson = capabilitiesJson;
-        this.createdAt = Instant.now();
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public String getCode() {
-        return code;
-    }
-
-    public String getDisplayName() {
-        return displayName;
-    }
-
-    public boolean isEnabled() {
-        return enabled;
-    }
-
-    public void setEnabled(boolean enabled) {
-        this.enabled = enabled;
-    }
-
-    public String getAdapterType() {
-        return adapterType;
-    }
-
-    public String getCapabilitiesJson() {
-        return capabilitiesJson;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
-    }
+    public UUID getId() { return id; }
+    public String getCode() { return code; }
+    public String getDisplayName() { return displayName; }
+    public boolean isEnabled() { return enabled; }
+    public String getAdapterType() { return adapterType; }
+    public String getCapabilitiesJson() { return capabilitiesJson; }
+    public Instant getCreatedAt() { return createdAt; }
 }

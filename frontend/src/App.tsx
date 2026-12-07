@@ -1,75 +1,109 @@
-import React, { useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider, useAuth } from './context/AuthContext';
-import { Navbar } from './components/Navbar';
-import { Sidebar } from './components/Sidebar';
-import { PaymentSimulatorModal } from './components/PaymentSimulatorModal';
-import { LandingPage } from './pages/LandingPage';
-import { LoginPage } from './pages/LoginPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { PaymentsPage } from './pages/PaymentsPage';
-import { PaymentDetailPage } from './pages/PaymentDetailPage';
-import { ProvidersPage } from './pages/ProvidersPage';
-import { RoutingRulesPage } from './pages/RoutingRulesPage';
-import { RefundsPage } from './pages/RefundsPage';
-import { ReconciliationPage } from './pages/ReconciliationPage';
-import { AuditLogsPage } from './pages/AuditLogsPage';
-import { SettingsPage } from './pages/SettingsPage';
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from './app/query';
+import { ThemeProvider } from './app/theme';
+import { ToastProvider } from './app/toast';
+import { AuthProvider } from './app/auth';
+import { ConfirmProvider } from './app/confirm';
+import { AppShell, FullScreenLoader, RequireAuth } from './components/layout/AppShell';
+import { DevelopersIndex, RequirePermission } from './components/layout/Guards';
+import { PERMISSIONS } from './lib/meta';
 
-const ProtectedLayout: React.FC = () => {
-  const { isAuthenticated } = useAuth();
-  const [simulatorOpen, setSimulatorOpen] = useState(false);
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+const LandingPage = lazy(() => import('./pages/landing/LandingPage'));
+const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'));
+const CheckoutPage = lazy(() => import('./pages/checkout/CheckoutPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
+const DashboardPage = lazy(() => import('./pages/dashboard/DashboardPage'));
+const PaymentsPage = lazy(() => import('./pages/payments/PaymentsPage'));
+const PaymentDetailPage = lazy(() => import('./pages/payments/PaymentDetailPage'));
+const RefundsPage = lazy(() => import('./pages/refunds/RefundsPage'));
+const ReconciliationPage = lazy(() => import('./pages/reconciliation/ReconciliationPage'));
+const ConnectorsPage = lazy(() => import('./pages/connectors/ConnectorsPage'));
+const RoutingPage = lazy(() => import('./pages/routing/RoutingPage'));
+const DevelopersLayout = lazy(() => import('./pages/developers/DevelopersLayout'));
+const ApiKeysPage = lazy(() => import('./pages/developers/ApiKeysPage'));
+const WebhooksPage = lazy(() => import('./pages/developers/WebhooksPage'));
+const WebhookDetailPage = lazy(() => import('./pages/developers/WebhookDetailPage'));
+const EventsPage = lazy(() => import('./pages/developers/EventsPage'));
+const GatewayLogsPage = lazy(() => import('./pages/developers/GatewayLogsPage'));
+const SettingsLayout = lazy(() => import('./pages/settings/SettingsLayout'));
+const GeneralSettingsPage = lazy(() => import('./pages/settings/GeneralSettingsPage'));
+const TeamPage = lazy(() => import('./pages/settings/TeamPage'));
+const SecurityPage = lazy(() => import('./pages/settings/SecurityPage'));
+const AuditLogPage = lazy(() => import('./pages/settings/AuditLogPage'));
 
+const P = PERMISSIONS;
+
+export default function App() {
   return (
-    <div className="flex h-screen bg-[#FAF7F2] text-[#191816] overflow-hidden">
-      <Sidebar isOpen={mobileSidebarOpen} onClose={() => setMobileSidebarOpen(false)} />
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <Navbar
-          onOpenSimulator={() => setSimulatorOpen(true)}
-          onToggleSidebar={() => setMobileSidebarOpen(!mobileSidebarOpen)}
-        />
-        <main className="flex-1 overflow-y-auto p-4 sm:p-8 max-w-7xl w-full mx-auto">
-          <Routes>
-            <Route path="/dashboard" element={<DashboardPage onOpenSimulator={() => setSimulatorOpen(true)} />} />
-            <Route path="/payments" element={<PaymentsPage />} />
-            <Route path="/payments/:id" element={<PaymentDetailPage />} />
-            <Route path="/providers" element={<ProvidersPage />} />
-            <Route path="/routing" element={<RoutingRulesPage />} />
-            <Route path="/refunds" element={<RefundsPage />} />
-            <Route path="/reconciliation" element={<ReconciliationPage />} />
-            <Route path="/audit" element={<AuditLogsPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="*" element={<Navigate to="/dashboard" replace />} />
-          </Routes>
-        </main>
-      </div>
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <ConfirmProvider>
+              <BrowserRouter>
+                <Suspense fallback={<FullScreenLoader />}>
+                  <Routes>
+                    <Route path="/" element={<LandingPage />} />
+                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/register" element={<RegisterPage />} />
+                    <Route path="/pay/:paymentId" element={<CheckoutPage />} />
 
-      <PaymentSimulatorModal
-        isOpen={simulatorOpen}
-        onClose={() => setSimulatorOpen(false)}
-        onPaymentCreated={() => {}}
-      />
-    </div>
+                    <Route
+                      element={
+                        <RequireAuth>
+                          <AppShell />
+                        </RequireAuth>
+                      }
+                    >
+                      <Route
+                        path="/dashboard"
+                        element={
+                          <RequirePermission permission={P.analyticsRead} redirect>
+                            <DashboardPage />
+                          </RequirePermission>
+                        }
+                      />
+                      <Route path="/payments" element={<RequirePermission permission={P.paymentsRead}><PaymentsPage /></RequirePermission>} />
+                      <Route path="/payments/:id" element={<RequirePermission permission={P.paymentsRead}><PaymentDetailPage /></RequirePermission>} />
+                      <Route path="/refunds" element={<RequirePermission permission={P.refundsRead}><RefundsPage /></RequirePermission>} />
+                      <Route path="/reconciliation" element={<RequirePermission permission={P.reconciliationRead}><ReconciliationPage /></RequirePermission>} />
+                      <Route path="/connectors" element={<RequirePermission permission={P.connectorsRead}><ConnectorsPage /></RequirePermission>} />
+                      <Route path="/routing" element={<RequirePermission permission={P.routingRead}><RoutingPage /></RequirePermission>} />
+
+                      <Route path="/developers" element={<DevelopersLayout />}>
+                        <Route index element={<DevelopersIndex />} />
+                        <Route path="api-keys" element={<RequirePermission permission={P.developersManage}><ApiKeysPage /></RequirePermission>} />
+                        <Route path="webhooks" element={<RequirePermission permission={P.eventsRead}><WebhooksPage /></RequirePermission>} />
+                        <Route path="webhooks/:id" element={<RequirePermission permission={P.eventsRead}><WebhookDetailPage /></RequirePermission>} />
+                        <Route path="events" element={<RequirePermission permission={P.eventsRead}><EventsPage /></RequirePermission>} />
+                        <Route path="gateway-logs" element={<RequirePermission permission={P.eventsRead}><GatewayLogsPage /></RequirePermission>} />
+                      </Route>
+
+                      <Route path="/settings" element={<SettingsLayout />}>
+                        <Route index element={<GeneralSettingsPage />} />
+                        <Route path="team" element={<RequirePermission permission={P.teamManage}><TeamPage /></RequirePermission>} />
+                        <Route path="security" element={<SecurityPage />} />
+                        <Route path="audit-log" element={<RequirePermission permission={P.auditRead}><AuditLogPage /></RequirePermission>} />
+                      </Route>
+
+                      {/* Older dashboard links. */}
+                      <Route path="/providers" element={<Navigate to="/connectors" replace />} />
+                      <Route path="/routing-rules" element={<Navigate to="/routing" replace />} />
+                      <Route path="/audit-logs" element={<Navigate to="/settings/audit-log" replace />} />
+                    </Route>
+
+                    <Route path="*" element={<NotFoundPage />} />
+                  </Routes>
+                </Suspense>
+              </BrowserRouter>
+            </ConfirmProvider>
+          </AuthProvider>
+        </ToastProvider>
+      </ThemeProvider>
+    </QueryClientProvider>
   );
-};
-
-export const App: React.FC = () => {
-  return (
-    <AuthProvider>
-      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <Routes>
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/*" element={<ProtectedLayout />} />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
-  );
-};
-
-export default App;
+}

@@ -1,30 +1,186 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-body {
-  margin: 0;
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: #FAF7F2;
-  color: #191816;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+/*
+ * Theme tokens. Colours are stored as RGB channels so Tailwind can apply alpha (bg-accent/10).
+ * Chart colours follow the dataviz reference palette: series slot 1 blue, hairline grid, recessive axis.
+ */
+@layer base {
+  :root {
+    color-scheme: light;
+    --bg: 246 246 248;
+    --surface: 255 255 255;
+    --surface-2: 250 250 251;
+    --surface-3: 241 241 244;
+    --line: 231 231 235;
+    --line-strong: 212 212 218;
+    --ink: 17 17 22;
+    --ink-2: 74 74 85;
+    --ink-3: 107 107 119;
+    --accent: 91 76 240;
+    --accent-hover: 76 61 226;
+    --accent-text: 79 63 228;
+    --good: 10 172 35;
+    --good-text: 0 108 16;
+    --warn: 251 179 21;
+    --warn-text: 138 90 0;
+    --bad: 220 60 61;
+    --bad-text: 185 28 28;
+    --info: 37 125 224;
+    --info-text: 27 100 190;
+    --chart-1: 37 125 224;
+    --chart-grid: 231 231 231;
+    --chart-axis: 194 194 194;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --bg: 10 10 12;
+    --surface: 20 20 23;
+    --surface-2: 25 25 29;
+    --surface-3: 32 32 37;
+    --line: 38 38 44;
+    --line-strong: 54 54 62;
+    --ink: 237 237 240;
+    --ink-2: 168 168 178;
+    --ink-3: 132 132 143;
+    --accent: 99 85 245;
+    --accent-hover: 117 104 250;
+    --accent-text: 163 155 255;
+    --good: 10 172 35;
+    --good-text: 83 197 86;
+    --warn: 251 179 21;
+    --warn-text: 251 191 36;
+    --bad: 220 60 61;
+    --bad-text: 248 113 113;
+    --info: 51 140 237;
+    --info-text: 96 165 250;
+    --chart-1: 51 140 237;
+    --chart-grid: 42 42 48;
+    --chart-axis: 71 71 77;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-bg font-sans text-[14px] text-ink antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  h1, h2, h3, h4 {
+    @apply tracking-[-0.015em];
+  }
+
+  ::selection {
+    background: rgb(var(--accent) / 0.22);
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent) / 0.9);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  input, textarea, select, button {
+    font: inherit;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--line-strong)) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--line-strong));
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
 }
 
-/* Custom scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+@layer components {
+  .card {
+    @apply rounded-xl bg-surface shadow-card;
+  }
+
+  .skeleton {
+    @apply rounded-md;
+    background-color: rgb(var(--surface-3));
+    background-image: linear-gradient(90deg, rgb(var(--surface-3)) 0px, rgb(var(--surface-2)) 120px, rgb(var(--surface-3)) 240px);
+    background-size: 800px 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+
+  .input-base {
+    @apply block w-full rounded-lg border border-line bg-surface px-3 py-2 text-[14px] text-ink shadow-[0_1px_1px_rgb(0_0_0/0.03)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-ink-3 hover:border-line-strong focus:border-accent focus:ring-4 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .label {
+    @apply mb-1.5 block text-[13px] font-medium text-ink-2;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .bg-grid {
+    background-image:
+      linear-gradient(rgb(var(--line) / 0.7) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--line) / 0.7) 1px, transparent 1px);
+    background-size: 44px 44px;
+  }
+
+  .bg-dots {
+    background-image: radial-gradient(rgb(var(--line-strong)) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+
+  .mask-fade-b {
+    mask-image: linear-gradient(to bottom, black 60%, transparent);
+  }
+
+  .mask-radial {
+    mask-image: radial-gradient(ellipse at center, black 30%, transparent 72%);
+  }
 }
-::-webkit-scrollbar-track {
-  background: transparent;
+
+@keyframes toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }
-::-webkit-scrollbar-thumb {
-  background: #D6D0C7;
-  border-radius: 9999px;
+
+/* The theme switch reveals the new theme as a growing circle (see app/theme.tsx). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #A8A29E;
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }

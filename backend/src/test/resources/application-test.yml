@@ -1,24 +1,8 @@
 spring:
   datasource:
-    url: jdbc:h2:mem:payflowtest;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
-    driver-class-name: org.h2.Driver
+    url: jdbc:h2:mem:fluxpay-test-${random.uuid};DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
     username: sa
     password: ""
-  jpa:
-    hibernate:
-      ddl-auto: validate
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.H2Dialect
-  flyway:
-    enabled: true
-    locations: classpath:db/migration
-  autoconfigure:
-    exclude:
-      - org.springdoc.webmvc.ui.SwaggerConfig
-      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
-      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
-      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
 
 springdoc:
   api-docs:
@@ -27,14 +11,32 @@ springdoc:
     enabled: false
 
 payflow:
+  public-api-url: http://api.fluxpay.test
+  checkout-url: http://checkout.fluxpay.test
   security:
-    jwt:
-      secret: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
-      expiration-ms: 3600000
-  simulator:
-    enabled: true
-  reconciliation:
-    stale-threshold-minutes: 15
-    cron: "-"
-  outbox:
-    polling-interval-ms: 60000
+    allow-ephemeral-secrets: true
+    bcrypt-strength: 4
+    cors-allowed-origins: http://checkout.fluxpay.test
+  rate-limit:
+    enabled: false
+  jobs:
+    enabled: false
+  webhooks:
+    allow-private-targets: true
+  connectors:
+    platform-credentials-enabled: false
+  providers:
+    stripe:
+      secret-key: ""
+    razorpay:
+      key-id: ""
+      key-secret: ""
+    cashfree:
+      app-id: ""
+      secret-key: ""
+    payu:
+      merchant-key: ""
+      salt: ""
+    adyen:
+      api-key: ""
+      merchant-account: ""

@@ -39,6 +39,14 @@ public class PayflowException extends RuntimeException {
         this.details = Collections.emptyList();
     }
 
+    public static PayflowException notFound(String what) {
+        return new PayflowException(ErrorCode.RESOURCE_NOT_FOUND, what + " not found");
+    }
+
+    public static PayflowException validation(String message) {
+        return new PayflowException(ErrorCode.VALIDATION_ERROR, message);
+    }
+
     public ErrorCode getErrorCode() {
         return errorCode;
     }

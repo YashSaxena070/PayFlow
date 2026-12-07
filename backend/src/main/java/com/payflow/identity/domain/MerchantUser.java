@@ -1,15 +1,24 @@
 package com.payflow.identity.domain;
 
+import com.payflow.common.persistence.AssignedIdEntity;
 import com.payflow.merchant.domain.Merchant;
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+
 import java.time.Instant;
 import java.util.UUID;
 
+/** Membership of a user in a merchant account, with the role they hold there. */
 @Entity
-@Table(name = "merchant_users", uniqueConstraints = {
-        @UniqueConstraint(name = "uq_merchant_user", columnNames = {"merchant_id", "user_id"})
-})
-public class MerchantUser {
+@Table(name = "merchant_users")
+public class MerchantUser extends AssignedIdEntity {
 
     @Id
     private UUID id;
@@ -24,51 +33,26 @@ public class MerchantUser {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
-    private UserRole role;
+    private Role role;
 
-    @Column(name = "created_at", nullable = false)
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    public MerchantUser() {}
+    protected MerchantUser() {
+    }
 
-    public MerchantUser(UUID id, Merchant merchant, User user, UserRole role) {
-        this.id = id != null ? id : UUID.randomUUID();
+    public MerchantUser(Merchant merchant, User user, Role role, Instant now) {
+        this.id = UUID.randomUUID();
         this.merchant = merchant;
         this.user = user;
         this.role = role;
-        this.createdAt = Instant.now();
+        this.createdAt = now;
     }
 
-    public UUID getId() {
-        return id;
-    }
-
-    public Merchant getMerchant() {
-        return merchant;
-    }
-
-    public void setMerchant(Merchant merchant) {
-        this.merchant = merchant;
-    }
-
-    public User getUser() {
-        return user;
-    }
-
-    public void setUser(User user) {
-        this.user = user;
-    }
-
-    public UserRole getRole() {
-        return role;
-    }
-
-    public void setRole(UserRole role) {
-        this.role = role;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
-    }
+    public UUID getId() { return id; }
+    public Merchant getMerchant() { return merchant; }
+    public User getUser() { return user; }
+    public Role getRole() { return role; }
+    public void setRole(Role role) { this.role = role; }
+    public Instant getCreatedAt() { return createdAt; }
 }
-

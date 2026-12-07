@@ -10,6 +10,11 @@
     "test:ci": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@tanstack/react-query": "^5.108.6",
+    "clsx": "^2.1.1",
+    "framer-motion": "^12.43.0",
     "lucide-react": "^1.16.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -26,4 +31,3 @@
     "vite": "^5.4.8"
   }
 }
-

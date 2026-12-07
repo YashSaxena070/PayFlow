@@ -1,23 +1,33 @@
 package com.payflow.identity.controller;
 
 import com.payflow.common.dto.ApiResponse;
-import com.payflow.common.error.ErrorCode;
-import com.payflow.common.error.PayflowException;
-import com.payflow.common.tenant.TenantContext;
 import com.payflow.common.tracing.CorrelationIdContext;
-import com.payflow.identity.domain.ApiCredential;
-import com.payflow.identity.domain.UserRole;
-import com.payflow.identity.dto.ApiKeyDto;
+import com.payflow.identity.dto.ApiKeyResponse;
 import com.payflow.identity.dto.CreateApiKeyRequest;
+import com.payflow.identity.dto.CreatedApiKeyResponse;
+import com.payflow.identity.security.CurrentPrincipal;
 import com.payflow.identity.service.ApiKeyService;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/api-keys")
+@PreAuthorize("hasAuthority('developers:manage')")
+@Tag(name = "API keys")
 public class ApiKeyController {
 
     private final ApiKeyService apiKeyService;
@@ -26,74 +36,22 @@ public class ApiKeyController {
         this.apiKeyService = apiKeyService;
     }
 
-    @PostMapping
-    public ResponseEntity<ApiResponse<ApiKeyDto>> createApiKey(@RequestBody(required = false) CreateApiKeyRequest request) {
-        UUID merchantId = TenantContext.getMerchantId();
-        if (merchantId == null) {
-            throw new PayflowException(ErrorCode.UNAUTHORIZED, "Merchant context required");
-        }
-        String role = TenantContext.getRole();
-        if (role != null && !UserRole.valueOf(role).canManageApiKeys()) {
-            throw new PayflowException(ErrorCode.FORBIDDEN, "Only administrators can generate API credentials");
-        }
-
-        ApiKeyService.GeneratedApiKey result = apiKeyService.createApiKey(
-                merchantId,
-                request != null ? request.scopes() : null,
-                request != null ? request.expiresAt() : null
-        );
-
-        ApiKeyDto dto = new ApiKeyDto(
-                result.id(),
-                result.keyPrefix(),
-                result.rawSecretKey(),
-                result.scopes(),
-                null,
-                null,
-                result.createdAt(),
-                true
-        );
-
-        return ResponseEntity.ok(ApiResponse.of(dto, CorrelationIdContext.get()));
+    @GetMapping
+    @Operation(summary = "List API keys (secrets are never returned)")
+    public ApiResponse<List<ApiKeyResponse>> list() {
+        return ApiResponse.of(apiKeyService.list(CurrentPrincipal.merchantId()), CorrelationIdContext.get());
     }
 
-    @GetMapping
-    public ResponseEntity<ApiResponse<List<ApiKeyDto>>> listApiKeys() {
-        UUID merchantId = TenantContext.getMerchantId();
-        if (merchantId == null) {
-            throw new PayflowException(ErrorCode.UNAUTHORIZED, "Merchant context required");
-        }
-
-        List<ApiCredential> credentials = apiKeyService.listApiKeys(merchantId);
-        List<ApiKeyDto> dtos = credentials.stream()
-                .map(c -> new ApiKeyDto(
-                        c.getId(),
-                        c.getKeyPrefix(),
-                        null, // Never returned on read
-                        c.getScopes(),
-                        c.getExpiresAt(),
-                        c.getRevokedAt(),
-                        c.getCreatedAt(),
-                        c.isActive()
-                ))
-                .toList();
-
-        return ResponseEntity.ok(ApiResponse.of(dtos, CorrelationIdContext.get()));
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Create an API key; the secret is shown only in this response")
+    public ApiResponse<CreatedApiKeyResponse> create(@Valid @RequestBody CreateApiKeyRequest request) {
+        return ApiResponse.of(apiKeyService.create(CurrentPrincipal.requireUser(), request), CorrelationIdContext.get());
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<ApiResponse<Void>> revokeApiKey(@PathVariable UUID id) {
-        UUID merchantId = TenantContext.getMerchantId();
-        if (merchantId == null) {
-            throw new PayflowException(ErrorCode.UNAUTHORIZED, "Merchant context required");
-        }
-        String role = TenantContext.getRole();
-        if (role != null && !UserRole.valueOf(role).canManageApiKeys()) {
-            throw new PayflowException(ErrorCode.FORBIDDEN, "Only administrators can revoke API credentials");
-        }
-
-        apiKeyService.revokeApiKey(merchantId, id);
-        return ResponseEntity.ok(ApiResponse.of(null, CorrelationIdContext.get()));
+    @Operation(summary = "Revoke an API key immediately")
+    public ApiResponse<ApiKeyResponse> revoke(@PathVariable UUID id) {
+        return ApiResponse.of(apiKeyService.revoke(CurrentPrincipal.merchantId(), id), CorrelationIdContext.get());
     }
 }
-

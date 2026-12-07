@@ -1,75 +1,233 @@
+# =====================================================================
+# FluxPay - base configuration (production defaults)
+#
+# Every value that differs between environments is read from an
+# environment variable. Nothing in this file is a usable secret: the
+# application refuses to start in production without real values for
+# DATABASE_URL, PAYFLOW_JWT_SECRET and PAYFLOW_ENCRYPTION_KEY.
+# Development conveniences live in application-local.yml.
+# =====================================================================
 
 server:
   port: ${PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: framework
+  tomcat:
+    max-http-form-post-size: 1MB
+    max-swallow-size: 2MB
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
 
 spring:
   application:
     name: fluxpay
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
 
   datasource:
-    url: ${DATABASE_URL}
-    username: ${DATABASE_USERNAME}
-    password: ${DATABASE_PASSWORD}
-    driver-class-name: org.postgresql.Driver
+    url: ${DATABASE_URL:}
+    username: ${DATABASE_USERNAME:}
+    password: ${DATABASE_PASSWORD:}
     hikari:
-      maximum-pool-size: 5
-      minimum-idle: 1
-      connection-timeout: 30000
+      maximum-pool-size: ${DATABASE_POOL_SIZE:10}
+      minimum-idle: 2
+      connection-timeout: 10000
+      max-lifetime: 1800000
+      pool-name: fluxpay-db
+      # Store and bucket timestamps in UTC regardless of the database server's zone.
+      connection-init-sql: SET TIME ZONE 'UTC'
 
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate
-    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
 
   flyway:
     enabled: true
-    baseline-on-migrate: true
     locations: classpath:db/migration
+    baseline-on-migrate: true
 
-  autoconfigure:
-    exclude:
-      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
-      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
-      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        delivery.timeout.ms: 15000
+        request.timeout.ms: 10000
+        max.block.ms: 5000
+
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+    deserialization:
+      fail-on-unknown-properties: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      application: fluxpay
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /docs
+    operations-sorter: method
+    tags-sorter: alpha
+  show-actuator: false
 
 payflow:
+  # sandbox | production. Controls the prefix of issued API keys (pf_test_ / pf_live_).
+  environment: ${PAYFLOW_ENVIRONMENT:sandbox}
+  # Public URL of this API. Gateways redirect customers and post webhooks here.
+  public-api-url: ${PAYFLOW_PUBLIC_API_URL:http://localhost:8080}
+  # Public URL of the dashboard / hosted checkout (the frontend).
+  checkout-url: ${PAYFLOW_CHECKOUT_URL:http://localhost:5173}
+
+  security:
+    jwt:
+      secret: ${PAYFLOW_JWT_SECRET:${JWT_SECRET:}}
+      ttl: ${PAYFLOW_JWT_TTL:8h}
+      issuer: fluxpay
+    # Base64 encoded 256-bit key used to encrypt gateway credentials and webhook secrets at rest.
+    encryption-key: ${PAYFLOW_ENCRYPTION_KEY:}
+    # Only the local and test profiles may generate throwaway secrets when none are configured.
+    allow-ephemeral-secrets: false
+    bcrypt-strength: 12
+    cors-allowed-origins: ${PAYFLOW_CORS_ALLOWED_ORIGINS:${payflow.checkout-url}}
+    signup-enabled: ${PAYFLOW_SIGNUP_ENABLED:true}
+    # Bearer token required to scrape /actuator/prometheus. Empty disables the endpoint.
+    metrics-token: ${PAYFLOW_METRICS_TOKEN:}
+    login:
+      max-failures: 5
+      lockout: 15m
+
+  rate-limit:
+    enabled: true
+    api-requests-per-minute: ${PAYFLOW_RATE_LIMIT_PER_MINUTE:600}
+    auth-requests-per-minute: 20
+    public-requests-per-minute: 120
+
+  bootstrap:
+    admin-email: ${PAYFLOW_BOOTSTRAP_ADMIN_EMAIL:}
+    admin-password: ${PAYFLOW_BOOTSTRAP_ADMIN_PASSWORD:}
+    admin-name: ${PAYFLOW_BOOTSTRAP_ADMIN_NAME:Administrator}
+    merchant-name: ${PAYFLOW_BOOTSTRAP_MERCHANT_NAME:}
+    # Re-apply the bootstrap password on every start (use once to recover a locked out admin).
+    reset-password: ${PAYFLOW_BOOTSTRAP_ADMIN_RESET_PASSWORD:false}
+
+  checkout:
+    session-ttl: ${PAYFLOW_CHECKOUT_SESSION_TTL:30m}
+    return-token-ttl: 2h
+
+  routing:
+    max-attempts-per-payment: ${PAYFLOW_MAX_ATTEMPTS:3}
+    success-rate-window: 24h
+    success-rate-min-samples: 20
+    success-rate-exploration-percent: 5
+
+  gateway:
+    connect-timeout: ${PAYFLOW_GATEWAY_CONNECT_TIMEOUT:5s}
+    read-timeout: ${PAYFLOW_GATEWAY_READ_TIMEOUT:20s}
+    circuit-breaker:
+      failure-rate-threshold: 50
+      sliding-window-size: 20
+      minimum-number-of-calls: 8
+      wait-duration-in-open-state: 30s
+      permitted-calls-in-half-open-state: 3
+
+  jobs:
+    enabled: ${PAYFLOW_JOBS_ENABLED:true}
+
+  outbox:
+    relay-interval: 1s
+    batch-size: 100
+    # Relayed events and finished webhook deliveries older than this are deleted.
+    retention: ${PAYFLOW_EVENT_RETENTION:90d}
+
   kafka:
-    enabled: false
-    listener:
-      enabled: false
+    enabled: ${PAYFLOW_KAFKA_ENABLED:false}
+    topic: ${PAYFLOW_KAFKA_TOPIC:fluxpay.events}
+
+  webhooks:
+    delivery-interval: 2s
+    batch-size: 50
+    max-attempts: 12
+    timeout: 10s
+    allow-private-targets: ${PAYFLOW_WEBHOOKS_ALLOW_PRIVATE_TARGETS:false}
+
+  reconciliation:
+    enabled: ${PAYFLOW_RECONCILIATION_ENABLED:true}
+    # How often open payments and refunds are checked against the gateways.
+    interval: 2m
+    # Attempts not heard from (webhook or poll) for this long are polled.
+    poll-after: 2m
+    # An attempt still processing after this long opens a reconciliation case.
+    stale-after: 30m
+    # A refund still pending after this long opens a reconciliation case.
+    refund-stuck-after: 48h
+    batch-size: 100
+
+  connectors:
+    # Use the gateway credentials below for merchants that have not added their own.
+    platform-credentials-enabled: ${PAYFLOW_PLATFORM_CREDENTIALS_ENABLED:true}
+    # Enable connectors that have platform credentials for newly created merchants.
+    auto-enable-platform-connectors: true
+
+  # Platform-level gateway credentials (optional). Merchants can also store their own,
+  # encrypted, from the dashboard. Leave a value empty to mark the gateway unconfigured.
   providers:
     stripe:
-      api-key: ${STRIPE_API_KEY:sk_test_payflow_stripe_dummy}
-      webhook-secret: ${STRIPE_WEBHOOK_SECRET:whsec_test_stripe_secret_12345}
+      secret-key: ${STRIPE_SECRET_KEY:${STRIPE_API_KEY:}}
+      webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
       base-url: ${STRIPE_BASE_URL:https://api.stripe.com}
-      connect-timeout-ms: 5000
-      read-timeout-ms: 10000
-    adyen:
-      api-key: ${ADYEN_API_KEY:test_adyen_key_dummy}
-      merchant-account: ${ADYEN_MERCHANT_ACCOUNT:PayflowMerchant}
-      webhook-secret: ${ADYEN_WEBHOOK_SECRET:44782ECE0522E02C8D683BD34296A4E6FE5DF46E}
-      base-url: ${ADYEN_BASE_URL:https://checkout-test.adyen.com}
-      connect-timeout-ms: 5000
-      read-timeout-ms: 10000
     razorpay:
-      key-id: ${RAZORPAY_KEY_ID:rzp_test_payflow_dummy}
-      key-secret: ${RAZORPAY_KEY_SECRET:rzp_secret_dummy}
-      webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:whsec_test_razorpay_secret_12345}
-      base-url: ${RAZORPAY_BASE_URL:https://api.razorpay.com/v1}
-      connect-timeout-ms: 5000
-      read-timeout-ms: 10000
-    payu:
-      key: ${PAYU_KEY:test_payu_merchant_key}
-      salt: ${PAYU_SALT:test_payu_merchant_salt}
-      base-url: ${PAYU_BASE_URL:https://test.payu.in}
-      service-url: ${PAYU_SERVICE_URL:https://test.payu.in/merchant/postservice.php?form=2}
-      connect-timeout-ms: 5000
-      read-timeout-ms: 10000
+      key-id: ${RAZORPAY_KEY_ID:}
+      key-secret: ${RAZORPAY_KEY_SECRET:}
+      webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+      base-url: ${RAZORPAY_BASE_URL:https://api.razorpay.com}
     cashfree:
-      app-id: ${CASHFREE_APP_ID:TEST_CF_APP_ID_DUMMY}
-      secret-key: ${CASHFREE_SECRET_KEY:cf_secret_key_dummy}
+      app-id: ${CASHFREE_APP_ID:}
+      secret-key: ${CASHFREE_SECRET_KEY:}
+      mode: ${CASHFREE_MODE:TEST}
       api-version: ${CASHFREE_API_VERSION:2023-08-01}
-      base-url: ${CASHFREE_BASE_URL:https://sandbox.cashfree.com/pg}
-      connect-timeout-ms: 5000
-      read-timeout-ms: 10000
+      test-base-url: ${CASHFREE_BASE_URL:https://sandbox.cashfree.com/pg}
+      live-base-url: ${CASHFREE_LIVE_BASE_URL:https://api.cashfree.com/pg}
+    payu:
+      merchant-key: ${PAYU_MERCHANT_KEY:${PAYU_KEY:}}
+      salt: ${PAYU_SALT:}
+      mode: ${PAYU_MODE:TEST}
+      test-base-url: ${PAYU_BASE_URL:https://test.payu.in}
+      live-base-url: ${PAYU_LIVE_BASE_URL:https://secure.payu.in}
+      test-info-url: ${PAYU_SERVICE_URL:https://test.payu.in/merchant/postservice.php?form=2}
+      live-info-url: ${PAYU_LIVE_SERVICE_URL:https://info.payu.in/merchant/postservice.php?form=2}
+    adyen:
+      api-key: ${ADYEN_API_KEY:}
+      merchant-account: ${ADYEN_MERCHANT_ACCOUNT:}
+      hmac-key: ${ADYEN_HMAC_KEY:${ADYEN_WEBHOOK_SECRET:}}
+      mode: ${ADYEN_MODE:TEST}
+      test-base-url: ${ADYEN_BASE_URL:https://checkout-test.adyen.com}
+      live-url-prefix: ${ADYEN_LIVE_URL_PREFIX:}
