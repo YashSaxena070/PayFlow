@@ -310,6 +310,21 @@ export default function CheckoutPage() {
                       <Lock className="h-4 w-4" /> Pay {amount}
                     </BrandButton>
                     {s.connectorName && <p className="text-center text-[12.5px] text-ink-3">You’ll finish on {s.connectorName}’s secure payment page.</p>}
+                    {s.canRetry && s.attemptsUsed > 0 && (
+                      <p className="text-center text-[12.5px] text-ink-3">
+                        {s.connectorName ? `Having trouble on ${s.connectorName}’s page?` : 'Having trouble?'}{' '}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm('Start a new attempt? We’ll stop this one and use another payment provider if one is available. You won’t be charged twice.')) retry.mutate();
+                          }}
+                          disabled={retry.isPending || launching}
+                          className="font-medium text-ink-2 underline-offset-2 hover:text-ink hover:underline disabled:opacity-50"
+                        >
+                          {retry.isPending ? 'Switching…' : 'Pay another way'}
+                        </button>
+                      </p>
+                    )}
                   </div>
                 )}
 
