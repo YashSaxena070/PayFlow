@@ -6,6 +6,7 @@ import com.payflow.identity.security.CurrentPrincipal;
 import com.payflow.provider.dto.ConnectorResponse;
 import com.payflow.provider.dto.ConnectorVerificationResponse;
 import com.payflow.provider.dto.UpdateConnectorRequest;
+import com.payflow.identity.service.StepUpAuth;
 import com.payflow.provider.service.ConnectorService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,7 +30,10 @@ public class ConnectorController {
 
     private final ConnectorService connectorService;
 
-    public ConnectorController(ConnectorService connectorService) {
+    private final StepUpAuth stepUp;
+
+    public ConnectorController(ConnectorService connectorService, StepUpAuth stepUp) {
+        this.stepUp = stepUp;
         this.connectorService = connectorService;
     }
 
@@ -51,6 +55,9 @@ public class ConnectorController {
     @Operation(summary = "Save credentials, enable or disable, and set priority and weight")
     public ApiResponse<ConnectorResponse> update(@PathVariable String code, @Valid @RequestBody UpdateConnectorRequest request) {
         CurrentPrincipal.requireUser();
+        if (request.credentials() != null && !request.credentials().isEmpty()) {
+            stepUp.confirmPassword(CurrentPrincipal.get(), request.currentPassword());
+        }
         return ApiResponse.of(connectorService.update(CurrentPrincipal.merchantId(), code, request), CorrelationIdContext.get());
     }
 

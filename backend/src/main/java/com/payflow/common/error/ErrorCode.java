@@ -37,6 +37,8 @@ public enum ErrorCode {
     MAX_ATTEMPTS_REACHED(HttpStatus.UNPROCESSABLE_ENTITY, "The maximum number of attempts for this payment was reached"),
     LAST_ADMIN(HttpStatus.UNPROCESSABLE_ENTITY, "A merchant must keep at least one admin"),
     PASSWORD_POLICY(HttpStatus.UNPROCESSABLE_ENTITY, "Password does not meet the password policy"),
+    PASSWORD_CONFIRMATION_REQUIRED(HttpStatus.UNPROCESSABLE_ENTITY, "Enter your current password to change gateway credentials"),
+    PASSWORD_CONFIRMATION_FAILED(HttpStatus.UNPROCESSABLE_ENTITY, "The password you entered is incorrect"),
 
     RATE_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "Request rate limit exceeded"),
 

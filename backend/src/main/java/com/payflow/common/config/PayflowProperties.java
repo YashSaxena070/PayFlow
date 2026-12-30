@@ -69,6 +69,8 @@ public class PayflowProperties {
         private String corsAllowedOrigins = "";
         private boolean signupEnabled = true;
         private String metricsToken = "";
+        /** Header a trusted edge proxy sets to the real client IP (True-Client-IP behind Cloudflare/Render). */
+        private String clientIpHeader = "";
         private final Login login = new Login();
 
         public Jwt getJwt() { return jwt; }
@@ -88,6 +90,8 @@ public class PayflowProperties {
         public boolean isSignupEnabled() { return signupEnabled; }
         public void setSignupEnabled(boolean signupEnabled) { this.signupEnabled = signupEnabled; }
         public String getMetricsToken() { return metricsToken; }
+        public String getClientIpHeader() { return clientIpHeader; }
+        public void setClientIpHeader(String clientIpHeader) { this.clientIpHeader = clientIpHeader; }
         public void setMetricsToken(String metricsToken) { this.metricsToken = metricsToken; }
         public Login getLogin() { return login; }
     }
@@ -280,8 +284,10 @@ public class PayflowProperties {
     }
 
     public static class Connectors {
-        private boolean platformCredentialsEnabled = true;
-        private boolean autoEnablePlatformConnectors = true;
+        // Off by default: every merchant connects its own gateway accounts. Platform keys would let anyone who
+        // signs up take payments into the operator's gateway accounts.
+        private boolean platformCredentialsEnabled = false;
+        private boolean autoEnablePlatformConnectors = false;
 
         public boolean isPlatformCredentialsEnabled() { return platformCredentialsEnabled; }
         public void setPlatformCredentialsEnabled(boolean platformCredentialsEnabled) { this.platformCredentialsEnabled = platformCredentialsEnabled; }

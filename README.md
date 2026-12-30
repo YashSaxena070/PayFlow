@@ -61,7 +61,8 @@ Tests: `./mvnw -pl backend test` and `npm --prefix frontend run build`.
 | `PAYFLOW_CHECKOUT_URL` | Public dashboard/checkout origin, used in checkout links |
 | `PAYFLOW_CORS_ALLOWED_ORIGINS` | Origins allowed to call the API from a browser |
 | `PAYFLOW_SIGNUP_ENABLED` | Allow self-service sign-up (default `true`) |
-| `PAYFLOW_PLATFORM_CREDENTIALS_ENABLED` | Use the gateway keys below for merchants without their own (default `true`) |
+| `PAYFLOW_PLATFORM_CREDENTIALS_ENABLED` | Let merchants without their own keys use the platform gateway keys below (default `false`: every merchant connects its own accounts; enable only for a single-merchant deployment) |
+| `PAYFLOW_CLIENT_IP_HEADER` | Header your edge proxy sets to the real client IP, for rate limits (`True-Client-IP` by default on Render). Never `X-Forwarded-For` |
 | `STRIPE_SECRET_KEY`, `RAZORPAY_KEY_ID`/`_SECRET`, `CASHFREE_APP_ID`/`_SECRET_KEY`, `PAYU_MERCHANT_KEY`/`_SALT`, `ADYEN_API_KEY`/`_MERCHANT_ACCOUNT` | Optional platform gateway accounts |
 | `PAYFLOW_DOTENV_ENABLED` | Set to `false` to never read a `.env` file (the Docker image does) |
 

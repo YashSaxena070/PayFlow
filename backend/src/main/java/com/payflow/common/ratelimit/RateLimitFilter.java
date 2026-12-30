@@ -44,6 +44,27 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 || path.equals("/api/v1/health");
     }
 
+    /**
+     * The client's IP for rate limiting: the configured trusted header when the edge proxy set a valid IP in it,
+     * else the connection's address. Never the raw X-Forwarded-For, whose first value the client controls.
+     */
+    private String clientIp(HttpServletRequest request) {
+        String header = properties.getSecurity().getClientIpHeader();
+        if (header != null && !header.isBlank()) {
+            String value = request.getHeader(header.strip());
+            if (value != null) {
+                String ip = value.split(",")[0].strip();
+                if (IP_LITERAL.matcher(ip).matches()) {
+                    return ip;
+                }
+            }
+        }
+        return request.getRemoteAddr();
+    }
+
+    private static final java.util.regex.Pattern IP_LITERAL =
+            java.util.regex.Pattern.compile("^(?:\\d{1,3}(?:\\.\\d{1,3}){3}|[0-9A-Fa-f:]{2,39})$");
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
@@ -52,17 +73,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String key;
         int limit;
         if (path.startsWith("/api/v1/auth/login") || path.startsWith("/api/v1/auth/register")) {
-            key = "auth:" + request.getRemoteAddr();
+            key = "auth:" + clientIp(request);
             limit = config.getAuthRequestsPerMinute();
         } else if (path.startsWith("/api/v1/checkout/") || path.startsWith("/api/v1/public/")) {
-            key = "public:" + request.getRemoteAddr();
+            key = "public:" + clientIp(request);
             limit = config.getPublicRequestsPerMinute();
         } else {
             Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
             if (authentication != null && authentication.getPrincipal() instanceof AuthPrincipal principal) {
                 key = "api:" + principal.actorId();
             } else {
-                key = "anon:" + request.getRemoteAddr();
+                key = "anon:" + clientIp(request);
             }
             limit = config.getApiRequestsPerMinute();
         }

@@ -296,6 +296,8 @@ export interface UpdateConnectorInput {
   weight?: number;
   mode?: 'TEST' | 'LIVE';
   credentials?: Record<string, string>;
+  /** Required with credentials (step-up authentication). */
+  currentPassword?: string;
 }
 
 export interface ConnectorVerification {

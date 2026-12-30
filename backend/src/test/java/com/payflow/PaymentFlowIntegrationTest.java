@@ -295,6 +295,30 @@ class PaymentFlowIntegrationTest {
 
     // ------------------------------------------------------------------------------------------------------------
 
+    @Test
+    void gatewayKeysCannotBeReplacedWithoutTheCurrentPassword() throws Exception {
+        String token = register();
+        String attackerKeys = Json.write(Map.of("secretKey", "sk_test_" + "attacker".repeat(4),
+                "webhookSecret", "whsec_" + "attacker".repeat(4)));
+        // A stolen session alone: no password
+        JsonNode missing = call(put("/api/v1/connectors/stripe").header("Authorization", bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"credentials\":" + attackerKeys + "}"), 422);
+        assertThat(missing.path("error").path("code").asText()).isEqualTo("PASSWORD_CONFIRMATION_REQUIRED");
+        // A guessed password
+        JsonNode wrong = call(put("/api/v1/connectors/stripe").header("Authorization", bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"guess-1234\",\"credentials\":" + attackerKeys + "}"), 422);
+        assertThat(wrong.path("error").path("code").asText()).isEqualTo("PASSWORD_CONFIRMATION_FAILED");
+        // Nothing was stored
+        JsonNode connector = call(get("/api/v1/connectors/stripe").header("Authorization", bearer(token)), 200)
+                .path("data");
+        assertThat(connector.path("configured").asBoolean()).isFalse();
+        // Non-credential changes need no password
+        call(put("/api/v1/connectors/stripe").header("Authorization", bearer(token))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"priority\":5}"), 200);
+    }
+
     private String register() throws Exception {
         int n = merchants.incrementAndGet();
         JsonNode auth = call(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
@@ -309,7 +333,7 @@ class PaymentFlowIntegrationTest {
     private String configureStripe(String token) throws Exception {
         JsonNode connector = call(put("/api/v1/connectors/stripe").header("Authorization", bearer(token))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(Json.write(Map.of("enabled", true, "credentials",
+                .content(Json.write(Map.of("enabled", true, "currentPassword", PASSWORD, "credentials",
                         Map.of("secretKey", STRIPE_KEY, "webhookSecret", STRIPE_WEBHOOK_SECRET)))), 200).path("data");
         assertThat(connector.path("usable").asBoolean()).isTrue();
         assertThat(connector.path("credentialSource").asText()).isEqualTo("MERCHANT");

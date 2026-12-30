@@ -121,6 +121,10 @@ payflow:
     signup-enabled: ${PAYFLOW_SIGNUP_ENABLED:true}
     # Bearer token required to scrape /actuator/prometheus. Empty disables the endpoint.
     metrics-token: ${PAYFLOW_METRICS_TOKEN:}
+    # Header your edge proxy sets to the real client IP, used for rate limits. X-Forwarded-For cannot be trusted
+    # on Render (the client's own value is kept first). On Render behind Cloudflare use True-Client-IP. Only set
+    # a header the proxy always overwrites, or clients can choose their own IP.
+    client-ip-header: ${PAYFLOW_CLIENT_IP_HEADER:}
     login:
       max-failures: 5
       lockout: 15m
@@ -195,10 +199,12 @@ payflow:
     batch-size: 100
 
   connectors:
-    # Use the gateway credentials below for merchants that have not added their own.
-    platform-credentials-enabled: ${PAYFLOW_PLATFORM_CREDENTIALS_ENABLED:true}
+    # Each merchant connects its own gateway accounts (Connectors page). Turning this on lets merchants without
+    # their own keys use the platform keys below, i.e. take payments into the operator's gateway accounts: only
+    # for a single-merchant deployment or local testing.
+    platform-credentials-enabled: ${PAYFLOW_PLATFORM_CREDENTIALS_ENABLED:false}
     # Enable connectors that have platform credentials for newly created merchants.
-    auto-enable-platform-connectors: true
+    auto-enable-platform-connectors: ${PAYFLOW_AUTO_ENABLE_PLATFORM_CONNECTORS:false}
 
   # Platform-level gateway credentials (optional). Merchants can also store their own,
   # encrypted, from the dashboard. Leave a value empty to mark the gateway unconfigured.

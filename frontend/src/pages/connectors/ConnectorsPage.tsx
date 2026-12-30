@@ -156,6 +156,8 @@ function ConnectorDrawer({ open, connector: c, canManage, onClose }: { open: boo
   const toast = useToast();
   const confirm = useConfirm();
   const [credentials, setCredentials] = useState<Record<string, string>>({});
+  const [currentPassword, setCurrentPassword] = useState('');
+  const typingKeys = Object.values(credentials).some((v) => v.trim() !== '');
   const [mode, setMode] = useState<'TEST' | 'LIVE'>(c?.mode ?? 'TEST');
   const [priority, setPriority] = useState(String(c?.priority ?? 100));
   const [weight, setWeight] = useState(String(c?.weight ?? 100));
@@ -173,6 +175,8 @@ function ConnectorDrawer({ open, connector: c, canManage, onClose }: { open: boo
         priority: Number(priority),
         weight: Number(weight),
         credentials: Object.keys(typed).length ? typed : undefined,
+        // Step-up: the API refuses new gateway keys without the signed-in user's current password.
+        currentPassword: Object.keys(typed).length ? currentPassword : undefined,
         // The API switches a connector on when it first gets credentials; hold that until they are checked.
         enabled: firstConnect ? false : undefined,
       });
@@ -184,6 +188,7 @@ function ConnectorDrawer({ open, connector: c, canManage, onClose }: { open: boo
     },
     onSuccess: ({ updated, firstCheck }) => {
       setCredentials({});
+      setCurrentPassword('');
       setError(null);
       refresh();
       if (firstCheck) {
@@ -250,7 +255,7 @@ function ConnectorDrawer({ open, connector: c, canManage, onClose }: { open: boo
             <Button variant="ghost" onClick={onClose}>
               Close
             </Button>
-            <Button variant="primary" loading={save.isPending} disabled={!priorityValid || !weightValid || missingRequired} onClick={() => save.mutate()}>
+            <Button variant="primary" loading={save.isPending} disabled={!priorityValid || !weightValid || missingRequired || (typingKeys && currentPassword === '')} onClick={() => save.mutate()}>
               {c.configured ? 'Save changes' : 'Connect'}
             </Button>
           </>
@@ -351,6 +356,21 @@ function ConnectorDrawer({ open, connector: c, canManage, onClose }: { open: boo
                   />
                 </Field>
               ))}
+              {typingKeys && canManage && (
+                <Field
+                  label="Your FluxPay password"
+                  htmlFor="step-up-password"
+                  hint="Required to save gateway keys, so a stolen session can't swap them for someone else's."
+                >
+                  <Input
+                    id="step-up-password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                  />
+                </Field>
+              )}
             </div>
             {c.configured && canManage && c.credentialSource === 'MERCHANT' && (
               <button

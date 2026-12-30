@@ -1,0 +1,5 @@
+# Applied on Render (SPRING_PROFILES_ACTIVE=render). Render sits behind Cloudflare, which sets True-Client-IP to
+# the real client address; X-Forwarded-For keeps whatever the client sent first, so it is not used for limits.
+payflow:
+  security:
+    client-ip-header: ${PAYFLOW_CLIENT_IP_HEADER:True-Client-IP}
