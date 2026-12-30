@@ -163,7 +163,9 @@ payflow:
     enabled: ${PAYFLOW_JOBS_ENABLED:true}
 
   outbox:
-    relay-interval: 1s
+    # Safety net only: new events are relayed as soon as they commit (OutboxKick). Keep this above ~5m so
+    # serverless databases such as Neon can suspend when the app is idle.
+    relay-interval: ${PAYFLOW_OUTBOX_RELAY_INTERVAL:10m}
     batch-size: 100
     # Relayed events and finished webhook deliveries older than this are deleted.
     retention: ${PAYFLOW_EVENT_RETENTION:90d}
@@ -173,7 +175,8 @@ payflow:
     topic: ${PAYFLOW_KAFKA_TOPIC:fluxpay.events}
 
   webhooks:
-    delivery-interval: 2s
+    # Picks up webhook retries and anything the immediate run missed.
+    delivery-interval: ${PAYFLOW_WEBHOOK_DELIVERY_INTERVAL:10m}
     batch-size: 50
     max-attempts: 12
     timeout: 10s
@@ -182,7 +185,7 @@ payflow:
   reconciliation:
     enabled: ${PAYFLOW_RECONCILIATION_ENABLED:true}
     # How often open payments and refunds are checked against the gateways.
-    interval: 2m
+    interval: ${PAYFLOW_RECONCILIATION_INTERVAL:10m}
     # Attempts not heard from (webhook or poll) for this long are polled.
     poll-after: 2m
     # An attempt still processing after this long opens a reconciliation case.

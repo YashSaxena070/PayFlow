@@ -19,10 +19,12 @@ public class OutboxService {
     public static final String API_VERSION = "2026-12-01";
 
     private final OutboxEventRepository repository;
+    private final OutboxKick kick;
     private final Clock clock;
 
-    public OutboxService(OutboxEventRepository repository, Clock clock) {
+    public OutboxService(OutboxEventRepository repository, OutboxKick kick, Clock clock) {
         this.repository = repository;
+        this.kick = kick;
         this.clock = clock;
     }
 
@@ -37,7 +39,9 @@ public class OutboxService {
         envelope.put("createdAt", now.toString());
         envelope.put("merchantId", merchantId == null ? null : merchantId.toString());
         envelope.putObject("data").set("object", Json.mapper().valueToTree(object));
-        return repository.save(new OutboxEvent(id, merchantId, aggregateType, aggregateId, eventType,
+        OutboxEvent saved = repository.save(new OutboxEvent(id, merchantId, aggregateType, aggregateId, eventType,
                 Json.write(envelope), now));
+        kick.afterCommit();
+        return saved;
     }
 }

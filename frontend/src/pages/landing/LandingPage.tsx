@@ -108,7 +108,7 @@ export default function LandingPage() {
             >
               {resolved === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
-            {!signedIn && (
+            {!signedIn && primary.to !== '/login' && (
               <Link to="/login" className={buttonClass('ghost', 'md', 'hidden sm:inline-flex')}>
                 Sign in
               </Link>
