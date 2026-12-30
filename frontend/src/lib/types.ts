@@ -568,6 +568,8 @@ export interface CheckoutSession {
   returnUrl: string | null;
   expiresAt: Instant | null;
   succeededAt: Instant | null;
+  /** Set when the page should move the customer to this gateway on its own after a gateway-side decline. */
+  autoSwitchTo?: string | null;
 }
 
 export interface Health {

@@ -32,7 +32,10 @@ public record CheckoutSessionResponse(
         int maxAttempts,
         String returnUrl,
         Instant expiresAt,
-        Instant succeededAt
+        Instant succeededAt,
+        // Set when the last attempt was declined for a gateway- or bank-side reason and another gateway can take
+        // the payment: the page moves the customer there on its own. Its value is that gateway's display name.
+        String autoSwitchTo
 ) {
     public record Merchant(String name, String brandColor, String supportEmail, String websiteUrl) {
     }

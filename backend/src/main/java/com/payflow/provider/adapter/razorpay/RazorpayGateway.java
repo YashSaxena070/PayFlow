@@ -162,7 +162,7 @@ public class RazorpayGateway implements PaymentGateway {
         }
         StatusResult pending = StatusResult.of(GatewayPaymentStatus.PENDING, orderStatus);
         if (latestFailed != null) {
-            pending = pending.withFailure(text(latestFailed, "error_code"), text(latestFailed, "error_description"));
+            pending = pending.withFailure(failureCode(latestFailed), text(latestFailed, "error_description"));
         }
         return pending;
     }
@@ -261,12 +261,18 @@ public class RazorpayGateway implements PaymentGateway {
             case "payment.failed" -> WebhookEventData.payment(eventId, type,
                     uuidOrNull(textAt(payment, "notes.fluxpay_attempt_id")), text(payment, "order_id"),
                     StatusResult.of(GatewayPaymentStatus.PENDING, "failed")
-                            .withFailure(text(payment, "error_code"), text(payment, "error_description")));
+                            .withFailure(failureCode(payment), text(payment, "error_description")));
             case "refund.processed", "refund.failed", "refund.created" -> WebhookEventData.refund(eventId, type,
                     uuidOrNull(textAt(refund, "notes.fluxpay_refund_id")), text(refund, "id"), refundResult(refund));
             default -> WebhookEventData.ignored(eventId, type);
         };
         return List.of(data);
+    }
+
+    /** The specific reason (bank_technical_error, insufficient_funds, ...) when Razorpay gives one. */
+    private static String failureCode(JsonNode payment) {
+        String reason = text(payment, "error_reason");
+        return reason != null ? reason : text(payment, "error_code");
     }
 
     @Override

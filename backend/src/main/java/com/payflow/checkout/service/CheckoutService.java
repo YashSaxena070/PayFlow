@@ -15,6 +15,7 @@ import com.payflow.payment.domain.PaymentStatus;
 import com.payflow.payment.repository.PaymentAttemptRepository;
 import com.payflow.payment.repository.PaymentRepository;
 import com.payflow.payment.service.CheckoutTokens;
+import com.payflow.payment.service.FailureClassifier;
 import com.payflow.payment.service.PaymentInitiator;
 import com.payflow.payment.service.PaymentSyncService;
 import com.payflow.payment.service.PaymentViews;
@@ -116,13 +117,9 @@ public class CheckoutService {
         if (customerAttempts(all) >= properties.getRouting().getMaxAttemptsPerPayment()) {
             throw new PayflowException(ErrorCode.MAX_ATTEMPTS_REACHED);
         }
-        String method = payment.getPaymentMethod() != null ? payment.getPaymentMethod()
-                : PaymentMethods.normalize(chosenMethod);
+        String method = retryMethod(payment, all, chosenMethod);
         sync.closeForRetry(paymentId);
-        Set<GatewayCode> tried = all.stream().filter(a -> a.getStatus() != AttemptStatus.ERROR)
-                .map(a -> catalog.codeOf(a.getProviderId())).collect(Collectors.toSet());
-        RoutingDecision decision = routing.decide(payment.getMerchantId(), new RoutingInput(payment.getAmountMinor(),
-                payment.getCurrency(), method, payment.customer(), payment.metadata(), requestedConnector(payment), tried));
+        RoutingDecision decision = routing.decide(payment.getMerchantId(), retryInput(payment, all, method));
         if (decision.isEmpty()) {
             throw new PayflowException(ErrorCode.NO_ELIGIBLE_CONNECTOR,
                     "No payment option is available for this payment right now. Please try again later.");
@@ -196,6 +193,60 @@ public class CheckoutService {
                 .count();
     }
 
+    /** The fixed method, else the customer's choice, else the method of their last attempt. */
+    private static String retryMethod(Payment payment, List<PaymentAttempt> all, String chosenMethod) {
+        if (payment.getPaymentMethod() != null) {
+            return payment.getPaymentMethod();
+        }
+        String chosen = PaymentMethods.normalize(chosenMethod);
+        if (chosen != null) {
+            return chosen;
+        }
+        return all.stream().max(Comparator.comparingInt(PaymentAttempt::getAttemptNumber))
+                .map(PaymentAttempt::getPaymentMethod).orElse(null);
+    }
+
+    private RoutingInput retryInput(Payment payment, List<PaymentAttempt> all, String method) {
+        return new RoutingInput(payment.getAmountMinor(), payment.getCurrency(), method, payment.customer(),
+                payment.metadata(), requestedConnector(payment), triedGateways(all));
+    }
+
+    private Set<GatewayCode> triedGateways(List<PaymentAttempt> all) {
+        return all.stream().filter(a -> a.getStatus() != AttemptStatus.ERROR)
+                .map(a -> catalog.codeOf(a.getProviderId())).collect(Collectors.toSet());
+    }
+
+    /**
+     * The gateway to move the customer to without asking, or null. Only after a definite decline (never while a
+     * result is pending), only for gateway- or bank-side reasons, and only to a gateway not tried yet.
+     */
+    private String autoSwitchTo(Payment payment, List<PaymentAttempt> all, Optional<PaymentAttempt> latest,
+                                boolean canRetry) {
+        if (!canRetry || latest.isEmpty()) {
+            return null;
+        }
+        PaymentAttempt last = latest.get();
+        boolean declined = last.getStatus() == AttemptStatus.FAILED
+                || (last.getStatus() == AttemptStatus.REQUIRES_ACTION && last.getFailureCode() != null);
+        if (!declined || !FailureClassifier.worthAnotherGateway(last.getFailureCode(), last.getFailureMessage())) {
+            return null;
+        }
+        RoutingDecision decision;
+        try {
+            decision = routing.decide(payment.getMerchantId(), retryInput(payment, all, retryMethod(payment, all, null)));
+        } catch (RuntimeException e) {
+            return null;
+        }
+        if (decision.isEmpty()) {
+            return null;
+        }
+        GatewayCode next = decision.route().get(0).connector().code();
+        if (triedGateways(all).contains(next)) {
+            return null;
+        }
+        return registry.get(next).descriptor().displayName();
+    }
+
     private CheckoutSessionResponse view(UUID paymentId) {
         Payment p = payments.findById(paymentId).orElseThrow();
         List<PaymentAttempt> all = attempts.findByPaymentIdOrderByAttemptNumberAsc(paymentId);
@@ -225,7 +276,8 @@ public class CheckoutService {
                 connector, connectorName, p.getMode() == null ? null : p.getMode().name(),
                 PaymentViews.currentAction(p, all), latest.map(a -> a.getStatus().name()).orElse(null),
                 p.getStatus() == PaymentStatus.SUCCEEDED ? null : p.getFailureMessage(),
-                canRetry, open, used, maxAttempts, returnUrl, p.getExpiresAt(), p.getSucceededAt());
+                canRetry, open, used, maxAttempts, returnUrl, p.getExpiresAt(), p.getSucceededAt(),
+                autoSwitchTo(p, all, latest, canRetry));
     }
 
     /** Methods the customer can pick when the merchant did not fix one: what the usable connectors offer. */

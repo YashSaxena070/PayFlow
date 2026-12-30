@@ -201,6 +201,28 @@ export default function CheckoutPage() {
     },
   });
 
+  // After a gateway- or bank-side decline, move the customer to the next gateway without making them look for
+  // "Try again". Once per declined attempt (remembered across reloads), and never while a result is pending:
+  // the server only sets autoSwitchTo for a definite decline with retries left.
+  const [autoSwitch, setAutoSwitch] = useState<{ from: string | null; to: string } | null>(null);
+  useEffect(() => {
+    if (!s?.autoSwitchTo || (view !== 'pay' && view !== 'choose') || retry.isPending || launching || autoSwitch) return;
+    const key = `fluxpay.checkout.${paymentId}.auto.${s.attemptsUsed}`;
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, '1');
+    } catch {
+      /* private mode: switch anyway, once for this page view */
+    }
+    setAutoSwitch({ from: s.connectorName, to: s.autoSwitchTo });
+    // Not cleared on re-render: once announced, the switch goes ahead (a page refresh in between is harmless).
+    window.setTimeout(() => retry.mutate(), 1800);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s?.autoSwitchTo, s?.attemptsUsed, view]);
+  useEffect(() => {
+    if (retry.isError || retry.isSuccess) setAutoSwitch(null);
+  }, [retry.isError, retry.isSuccess]);
+
   const cancel = useMutation({
     mutationFn: () => api.checkout.cancel(paymentId, credentials),
     onSuccess: (next) => queryClient.setQueryData(['checkout', paymentId], next),
@@ -293,6 +315,13 @@ export default function CheckoutPage() {
           <div className="mt-7">
             {invalidReturn && view !== 'succeeded' && (
               <Notice tone="warn">We couldn’t confirm your return from the payment page. Your payment status is shown below.</Notice>
+            )}
+            {autoSwitch && !actionError && (
+              <Notice tone="warn" title={`${autoSwitch.from ?? 'The payment provider'} couldn’t complete this payment`}>
+                <span className="inline-flex items-center gap-2">
+                  <Spinner className="h-3.5 w-3.5" /> Continuing with {autoSwitch.to}… You haven’t been charged for the last try.
+                </span>
+              </Notice>
             )}
             {actionError && <Notice tone="bad">{actionError}</Notice>}
             <AnimatePresence mode="wait" initial={false}>
