@@ -72,7 +72,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         PayflowProperties.RateLimit config = properties.getRateLimit();
         String key;
         int limit;
-        if (path.startsWith("/api/v1/auth/login") || path.startsWith("/api/v1/auth/register")) {
+        if (path.startsWith("/api/v1/auth/login") || path.startsWith("/api/v1/auth/register")
+                || path.startsWith("/api/v1/auth/verify-email") || path.startsWith("/api/v1/auth/mfa/")) {
             key = "auth:" + clientIp(request);
             limit = config.getAuthRequestsPerMinute();
         } else if (path.startsWith("/api/v1/checkout/") || path.startsWith("/api/v1/public/")) {

@@ -35,8 +35,11 @@ public class ApiKeyService {
     private final PayflowProperties properties;
     private final Clock clock;
 
+    private final EmailVerificationService emailVerification;
+
     public ApiKeyService(ApiCredentialRepository repository, AuditService audit, PayflowProperties properties,
-                         Clock clock) {
+                         EmailVerificationService emailVerification, Clock clock) {
+        this.emailVerification = emailVerification;
         this.repository = repository;
         this.audit = audit;
         this.properties = properties;
@@ -45,6 +48,9 @@ public class ApiKeyService {
 
     @Transactional
     public CreatedApiKeyResponse create(AuthPrincipal principal, CreateApiKeyRequest request) {
+        if (principal.isUser()) {
+            emailVerification.requireVerified(principal.userId());
+        }
         Set<String> scopes = resolveScopes(request.scopes());
         Instant now = clock.instant();
         long active = repository.findByMerchantIdOrderByCreatedAtDesc(principal.merchantId()).stream()

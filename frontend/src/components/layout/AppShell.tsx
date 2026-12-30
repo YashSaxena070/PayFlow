@@ -2,16 +2,17 @@ import { Suspense, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { BookOpen, KeyRound, LogOut, Menu, Monitor, Moon, Search, Sun, X } from 'lucide-react';
-import { apiDocsUrl } from '../../lib/api';
+import { BookOpen, KeyRound, LogOut, Mail, Menu, Monitor, Moon, Search, Sun, X } from 'lucide-react';
+import { api, apiDocsUrl } from '../../lib/api';
 import { initials } from '../../lib/format';
 import { modKey, useHotkey } from '../../lib/hooks';
 import { useAuth, useSession } from '../../app/auth';
 import { useTheme, type ThemePreference } from '../../app/theme';
 import { Badge, Kbd } from '../ui/Badge';
-import { IconButton } from '../ui/Button';
+import { Button, IconButton } from '../ui/Button';
 import { Popover, MenuItem, MenuLabel, MenuSeparator } from '../ui/Menu';
 import { Spinner } from '../ui/Feedback';
+import { useToast } from '../../app/toast';
 import { Logo } from '../ui/Brand';
 import { Sidebar } from './Sidebar';
 import { CommandPalette } from './CommandPalette';
@@ -100,6 +101,7 @@ export function AppShell() {
       <div className="lg:pl-[248px]">
         <Topbar onOpenPalette={() => setPaletteOpen(true)} onOpenNav={() => setMobileNav(true)} />
         <main className="mx-auto w-full max-w-[1280px] px-4 pb-16 pt-6 sm:px-6 lg:px-8">
+          <VerifyEmailBanner />
           <motion.div key={location.pathname.split('/').slice(0, 3).join('/')} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}>
             <Suspense fallback={<PageLoader />}>
               <Outlet />
@@ -260,5 +262,37 @@ function UserMenu() {
         </>
       )}
     </Popover>
+  );
+}
+
+function VerifyEmailBanner() {
+  const session = useSession();
+  const toast = useToast();
+  const [sending, setSending] = useState(false);
+  if (!session.user.emailVerificationRequired || session.user.emailVerified) return null;
+  return (
+    <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl bg-warn/[0.10] px-4 py-3 text-[13px] text-warn-text ring-1 ring-inset ring-warn/25">
+      <Mail className="h-4 w-4 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <span className="font-semibold">Confirm your email.</span> We sent a link to {session.user.email}. Until you open it, you can't add gateway keys or API keys.
+      </div>
+      <Button
+        size="sm"
+        loading={sending}
+        onClick={async () => {
+          setSending(true);
+          try {
+            await api.auth.resendVerification();
+            toast.success('Email sent', `Check ${session.user.email}.`);
+          } catch (e) {
+            toast.error(e, 'Could not send the email');
+          } finally {
+            setSending(false);
+          }
+        }}
+      >
+        Resend email
+      </Button>
+    </div>
   );
 }

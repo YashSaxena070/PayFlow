@@ -15,6 +15,7 @@ import com.payflow.identity.dto.RegisterRequest;
 import com.payflow.identity.dto.SessionResponse;
 import com.payflow.identity.repository.MerchantUserRepository;
 import com.payflow.identity.repository.UserRepository;
+import com.payflow.notification.email.AccountAlerts;
 import com.payflow.identity.security.AuthPrincipal;
 import com.payflow.identity.security.JwtService;
 import com.payflow.merchant.domain.Merchant;
@@ -41,13 +42,20 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuditService audit;
     private final PayflowProperties properties;
+    private final MfaVerifier mfa;
+    private final EmailVerificationService emailVerification;
+    private final AccountAlerts alerts;
     private final Clock clock;
     /** Compared against when the email is unknown, so response time does not reveal which emails exist. */
     private final String dummyHash;
 
     public AuthService(UserRepository users, MerchantUserRepository memberships, MerchantService merchantService,
                        PasswordEncoder passwordEncoder, PasswordPolicy passwordPolicy, JwtService jwtService,
-                       AuditService audit, PayflowProperties properties, Clock clock) {
+                       AuditService audit, PayflowProperties properties, MfaVerifier mfa,
+                       EmailVerificationService emailVerification, AccountAlerts alerts, Clock clock) {
+        this.mfa = mfa;
+        this.emailVerification = emailVerification;
+        this.alerts = alerts;
         this.users = users;
         this.memberships = memberships;
         this.merchantService = merchantService;
@@ -77,6 +85,17 @@ public class AuthService {
             PayflowProperties.Login policy = properties.getSecurity().getLogin();
             user.recordFailedLogin(policy.getMaxFailures(), policy.getLockout(), now);
             throw new PayflowException(ErrorCode.INVALID_CREDENTIALS);
+        }
+        if (user.isMfaEnabled()) {
+            if (request.otp() == null || request.otp().isBlank()) {
+                // The password was right; ask for the second factor. Not counted as a failure.
+                throw new PayflowException(ErrorCode.MFA_REQUIRED);
+            }
+            if (!mfa.verifyAndConsume(user, request.otp())) {
+                PayflowProperties.Login policy = properties.getSecurity().getLogin();
+                user.recordFailedLogin(policy.getMaxFailures(), policy.getLockout(), now);
+                throw new PayflowException(ErrorCode.MFA_INVALID);
+            }
         }
         if (user.getStatus() != User.Status.ACTIVE) {
             throw new PayflowException(ErrorCode.ACCOUNT_DISABLED);
@@ -116,6 +135,7 @@ public class AuthService {
         user.recordSuccessfulLogin(now);
         audit.recordAs(merchant.getId(), user.getId(), "USER", email, "merchant.created", "merchant", merchant.getId(),
                 Map.of("name", merchant.getName()));
+        emailVerification.send(user);
         return issue(user, membership, List.of(membership));
     }
 
@@ -148,6 +168,7 @@ public class AuthService {
         }
         user.changePassword(passwordEncoder.encode(request.newPassword()), clock.instant());
         audit.record(principal.merchantId(), "auth.password_changed", "user", user.getId(), null);
+        alerts.passwordChanged(user);
         // Earlier tokens are now invalid; return a fresh one for this session.
         return issue(user, membership, activeMemberships(user.getId()));
     }
@@ -165,7 +186,8 @@ public class AuthService {
     private SessionResponse toSession(User user, MerchantUser membership, List<MerchantUser> all) {
         Merchant merchant = membership.getMerchant();
         return new SessionResponse(
-                new SessionResponse.UserView(user.getId(), user.getEmail(), user.getFullName(), user.getLastLoginAt()),
+                new SessionResponse.UserView(user.getId(), user.getEmail(), user.getFullName(), user.getLastLoginAt(),
+                        user.isEmailVerified(), emailVerification.enforced(), user.isMfaEnabled()),
                 new SessionResponse.MerchantView(merchant.getId(), merchant.getName(), merchant.getBrandColor()),
                 membership.getRole().name(),
                 membership.getRole().permissions().stream().sorted().toList(),

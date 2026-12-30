@@ -18,7 +18,9 @@ public record UpdateConnectorRequest(
         ConnectorMode mode,
         Map<String, String> credentials,
         // Required with credentials: the signed-in user's current password (step-up authentication).
-        @Size(max = 128) String currentPassword
+        @Size(max = 128) String currentPassword,
+        // Required with credentials when two-factor authentication is on.
+        @Size(max = 20) String otp
 ) {
     @Override
     public String toString() {

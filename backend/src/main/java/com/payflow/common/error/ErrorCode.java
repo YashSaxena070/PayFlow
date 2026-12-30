@@ -39,6 +39,12 @@ public enum ErrorCode {
     PASSWORD_POLICY(HttpStatus.UNPROCESSABLE_ENTITY, "Password does not meet the password policy"),
     PASSWORD_CONFIRMATION_REQUIRED(HttpStatus.UNPROCESSABLE_ENTITY, "Enter your current password to change gateway credentials"),
     PASSWORD_CONFIRMATION_FAILED(HttpStatus.UNPROCESSABLE_ENTITY, "The password you entered is incorrect"),
+    MFA_CODE_REQUIRED(HttpStatus.UNPROCESSABLE_ENTITY, "Enter the 6-digit code from your authenticator app"),
+    MFA_CODE_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "The authentication code is incorrect or has expired"),
+    MFA_REQUIRED(HttpStatus.UNAUTHORIZED, "Enter the 6-digit code from your authenticator app"),
+    MFA_INVALID(HttpStatus.UNAUTHORIZED, "The authentication code is incorrect or has expired"),
+    EMAIL_NOT_VERIFIED(HttpStatus.FORBIDDEN, "Confirm your email address first: check your inbox for the link we sent"),
+    EMAIL_TOKEN_INVALID(HttpStatus.BAD_REQUEST, "This link is invalid or has expired. Request a new one from your dashboard"),
 
     RATE_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "Request rate limit exceeded"),
 

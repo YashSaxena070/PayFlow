@@ -23,6 +23,17 @@ server:
 spring:
   application:
     name: fluxpay
+  mail:
+    # Account emails are sent when SPRING_MAIL_HOST is set (with SPRING_MAIL_USERNAME and SPRING_MAIL_PASSWORD).
+    # The host is deliberately not defaulted here: an empty value would still switch the mail sender on.
+    port: ${SPRING_MAIL_PORT:587}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
   lifecycle:
     timeout-per-shutdown-phase: 30s
 
@@ -73,6 +84,9 @@ spring:
       fail-on-unknown-properties: false
 
 management:
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -197,6 +211,14 @@ payflow:
     # A refund still pending after this long opens a reconciliation case.
     refund-stuck-after: 48h
     batch-size: 100
+
+  email:
+    # Sender for verification links and security alerts. SMTP itself is configured with SPRING_MAIL_HOST,
+    # SPRING_MAIL_PORT, SPRING_MAIL_USERNAME and SPRING_MAIL_PASSWORD (any SMTP provider).
+    from: ${PAYFLOW_EMAIL_FROM:FluxPay <no-reply@fluxpay.local>}
+    # New users must confirm their email before saving gateway keys or creating API keys (only enforced when
+    # SMTP is configured, since the link could not be delivered otherwise).
+    verification-required: ${PAYFLOW_EMAIL_VERIFICATION_REQUIRED:true}
 
   connectors:
     # Each merchant connects its own gateway accounts (Connectors page). Turning this on lets merchants without

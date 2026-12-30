@@ -10,7 +10,7 @@ interface AuthContextValue {
   status: Status;
   session: Session | null;
   expiresAt: string | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, otp?: string) => Promise<void>;
   register: (input: { businessName: string; fullName: string; email: string; password: string; countryCode?: string }) => Promise<void>;
   logout: (reason?: 'manual' | 'expired') => void;
   switchMerchant: (merchantId: string) => Promise<void>;
@@ -157,7 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       session,
       expiresAt,
-      login: async (email, password) => adopt(await api.auth.login(email, password)),
+      login: async (email, password, otp) => adopt(await api.auth.login(email, password, otp)),
       register: async (input) => adopt(await api.auth.register(input)),
       logout,
       switchMerchant: async (merchantId) => {

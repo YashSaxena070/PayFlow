@@ -8,6 +8,7 @@ import type {
   CheckoutSession,
   Connector,
   ConnectorVerification,
+  MfaSetup,
   CreatedApiKey,
   CreatePaymentInput,
   Delivery,
@@ -165,7 +166,7 @@ const post = <T>(path: string, body?: unknown, options: Omit<RequestOptions, 'bo
   request<T>('POST', path, { ...options, body });
 const put = <T>(path: string, body: unknown) => request<T>('PUT', path, { body });
 const patch = <T>(path: string, body: unknown) => request<T>('PATCH', path, { body });
-const del = <T>(path: string) => request<T>('DELETE', path);
+const del = <T>(path: string, body?: unknown) => request<T>('DELETE', path, { body });
 
 export interface PageQuery {
   page?: number;
@@ -189,14 +190,20 @@ export const api = {
 
   auth: {
     config: () => request<PublicConfig>('GET', '/api/v1/public/config', { auth: false }),
-    login: (email: string, password: string, merchantId?: string) =>
-      request<AuthResponse>('POST', '/api/v1/auth/login', { body: { email, password, merchantId }, auth: false }),
+    login: (email: string, password: string, otp?: string, merchantId?: string) =>
+      request<AuthResponse>('POST', '/api/v1/auth/login', { body: { email, password, otp, merchantId }, auth: false }),
     register: (input: { businessName: string; fullName: string; email: string; password: string; countryCode?: string }) =>
       request<AuthResponse>('POST', '/api/v1/auth/register', { body: input, auth: false }),
     me: () => get<Session>('/api/v1/auth/me'),
     switchMerchant: (merchantId: string) => post<AuthResponse>('/api/v1/auth/switch-merchant', { merchantId }),
     changePassword: (currentPassword: string, newPassword: string) =>
       post<AuthResponse>('/api/v1/auth/change-password', { currentPassword, newPassword }),
+    verifyEmail: (token: string) =>
+      request<{ emailVerified: boolean }>('POST', '/api/v1/auth/verify-email', { body: { token }, auth: false }),
+    resendVerification: () => post<{ sent: boolean }>('/api/v1/auth/verify-email/resend'),
+    mfaSetup: (password: string) => post<MfaSetup>('/api/v1/auth/mfa/setup', { password }),
+    mfaEnable: (code: string) => post<{ recoveryCodes: string[] }>('/api/v1/auth/mfa/enable', { code }),
+    mfaDisable: (password: string, code: string) => post<{ mfaEnabled: boolean }>('/api/v1/auth/mfa/disable', { password, code }),
   },
 
   analytics: {
@@ -227,7 +234,8 @@ export const api = {
     list: () => get<Connector[]>('/api/v1/connectors'),
     get: (code: string) => get<Connector>(`/api/v1/connectors/${seg(code)}`),
     update: (code: string, input: UpdateConnectorInput) => put<Connector>(`/api/v1/connectors/${seg(code)}`, input),
-    removeCredentials: (code: string) => del<Connector>(`/api/v1/connectors/${seg(code)}/credentials`),
+    removeCredentials: (code: string, confirm: { currentPassword: string; otp?: string }) =>
+      del<Connector>(`/api/v1/connectors/${seg(code)}/credentials`, confirm),
     verify: (code: string) => post<ConnectorVerification>(`/api/v1/connectors/${seg(code)}/verify`),
   },
 

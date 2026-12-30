@@ -9,6 +9,8 @@ import java.util.UUID;
 public record LoginRequest(
         @NotBlank @Email @Size(max = 255) String email,
         @NotBlank @Size(max = 128) String password,
-        UUID merchantId
+        UUID merchantId,
+        // Authenticator code or recovery code, when two-factor authentication is on.
+        @Size(max = 20) String otp
 ) {
 }

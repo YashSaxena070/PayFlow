@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
-import { api } from '../../lib/api';
+import { ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { api, isApiError } from '../../lib/api';
 import { useAuth } from '../../app/auth';
 import { Button } from '../../components/ui/Button';
 import { Field, Input } from '../../components/ui/Form';
@@ -17,6 +17,9 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  // Shown once the API says this account uses two-factor authentication.
+  const [needsCode, setNeedsCode] = useState(false);
+  const [otp, setOtp] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const config = useQuery({ queryKey: ['public-config'], queryFn: api.auth.config, staleTime: Infinity, retry: 1 });
@@ -28,10 +31,16 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await login(email.trim(), password);
+      await login(email.trim(), password, needsCode ? otp.trim() : undefined);
       navigate(next, { replace: true });
     } catch (e) {
-      setError(errorMessage(e));
+      if (isApiError(e, 'MFA_REQUIRED')) {
+        setNeedsCode(true);
+        setError(null);
+      } else {
+        if (isApiError(e, 'MFA_INVALID')) setOtp('');
+        setError(errorMessage(e));
+      }
       setSubmitting(false);
     }
   };
@@ -56,7 +65,7 @@ export default function LoginPage() {
       <form onSubmit={submit} className="space-y-4" noValidate>
         {error && <Callout tone="bad">{error}</Callout>}
         <Field label="Email" htmlFor="email">
-          <Input id="email" type="email" autoComplete="username" required leading={<Mail />} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" autoFocus />
+          <Input id="email" type="email" readOnly={needsCode} autoComplete="username" required leading={<Mail />} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" autoFocus />
         </Field>
         <Field label="Password" htmlFor="password">
           <Input
@@ -74,7 +83,23 @@ export default function LoginPage() {
             }
           />
         </Field>
-        <Button type="submit" variant="primary" size="lg" className="w-full" loading={submitting} disabled={!email || !password} iconRight={!submitting ? <ArrowRight className="h-4 w-4" /> : undefined}>
+        {needsCode && (
+          <Field label="Authentication code" htmlFor="otp" hint="The 6-digit code from your authenticator app, or one of your recovery codes.">
+            <Input
+              id="otp"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              required
+              leading={<ShieldCheck />}
+              value={otp}
+              onChange={(e) => setOtp(e.target.value)}
+              placeholder="123 456"
+              maxLength={20}
+              autoFocus
+            />
+          </Field>
+        )}
+        <Button type="submit" variant="primary" size="lg" className="w-full" loading={submitting} disabled={!email || !password || (needsCode && !otp.trim())} iconRight={!submitting ? <ArrowRight className="h-4 w-4" /> : undefined}>
           Sign in
         </Button>
       </form>

@@ -18,6 +18,10 @@ export interface SessionUser {
   email: string;
   fullName: string;
   lastLoginAt: Instant | null;
+  emailVerified: boolean;
+  /** True when this deployment sends email and requires a confirmed address for sensitive actions. */
+  emailVerificationRequired: boolean;
+  mfaEnabled: boolean;
 }
 
 export interface SessionMerchant {
@@ -298,6 +302,13 @@ export interface UpdateConnectorInput {
   credentials?: Record<string, string>;
   /** Required with credentials (step-up authentication). */
   currentPassword?: string;
+  /** Authenticator or recovery code, when two-factor authentication is on. */
+  otp?: string;
+}
+
+export interface MfaSetup {
+  secret: string;
+  otpauthUri: string;
 }
 
 export interface ConnectorVerification {

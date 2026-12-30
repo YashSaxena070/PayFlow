@@ -17,18 +17,22 @@ import java.time.Instant;
 /**
  * Asks a signed-in user for their password again before a sensitive change, such as replacing gateway keys. A
  * stolen dashboard session alone then cannot redirect a merchant's payments to someone else's gateway account.
- * Wrong passwords count towards the same lockout as sign-in, so this cannot be used to guess passwords.
+ * With two-factor authentication on, a current code is needed as well. Wrong passwords and codes count towards
+ * the same lockout as sign-in, so this cannot be used to guess either.
  */
 @Service
 public class StepUpAuth {
 
     private final UserRepository users;
+    private final MfaVerifier mfa;
     private final PasswordEncoder passwordEncoder;
     private final PayflowProperties properties;
     private final Clock clock;
 
-    public StepUpAuth(UserRepository users, PasswordEncoder passwordEncoder, PayflowProperties properties, Clock clock) {
+    public StepUpAuth(UserRepository users, MfaVerifier mfa, PasswordEncoder passwordEncoder,
+                      PayflowProperties properties, Clock clock) {
         this.users = users;
+        this.mfa = mfa;
         this.passwordEncoder = passwordEncoder;
         this.properties = properties;
         this.clock = clock;
@@ -36,7 +40,7 @@ public class StepUpAuth {
 
     /** Commits its own transaction so a failed attempt is recorded even though the caller's request fails. */
     @Transactional(propagation = Propagation.REQUIRES_NEW, noRollbackFor = PayflowException.class)
-    public void confirmPassword(AuthPrincipal principal, String password) {
+    public void confirmPassword(AuthPrincipal principal, String password, String mfaCode) {
         if (principal == null || !principal.isUser()) {
             // API keys can never manage credentials (see Permissions.API_KEY_SCOPES); refuse anything else too.
             throw new PayflowException(ErrorCode.FORBIDDEN);
@@ -54,6 +58,19 @@ public class StepUpAuth {
             user.recordFailedLogin(policy.getMaxFailures(), policy.getLockout(), now);
             users.save(user);
             throw new PayflowException(ErrorCode.PASSWORD_CONFIRMATION_FAILED);
+        }
+        // With two-factor authentication on, a password alone is not enough either.
+        if (user.isMfaEnabled()) {
+            if (mfaCode == null || mfaCode.isBlank()) {
+                throw new PayflowException(ErrorCode.MFA_CODE_REQUIRED);
+            }
+            if (!mfa.verifyAndConsume(user, mfaCode)) {
+                PayflowProperties.Login policy = properties.getSecurity().getLogin();
+                user.recordFailedLogin(policy.getMaxFailures(), policy.getLockout(), now);
+                users.save(user);
+                throw new PayflowException(ErrorCode.MFA_CODE_INVALID);
+            }
+            users.save(user);
         }
     }
 }

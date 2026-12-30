@@ -49,6 +49,24 @@ public class User extends AssignedIdEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
+    /** TOTP secret, encrypted with the platform key. Set during setup; active once totpEnabledAt is set. */
+    @Column(name = "totp_secret_ciphertext", columnDefinition = "TEXT")
+    private String totpSecretCiphertext;
+
+    @Column(name = "totp_enabled_at")
+    private Instant totpEnabledAt;
+
+    /** Last accepted TOTP time step, so a code cannot be used twice. */
+    @Column(name = "totp_last_step")
+    private Long totpLastStep;
+
+    /** JSON array of SHA-256 hashes of the unused recovery codes. */
+    @Column(name = "recovery_code_hashes", columnDefinition = "TEXT")
+    private String recoveryCodeHashes;
+
     protected User() {
     }
 
@@ -104,4 +122,37 @@ public class User extends AssignedIdEntity {
     public Instant getLastLoginAt() { return lastLoginAt; }
     public Instant getPasswordChangedAt() { return passwordChangedAt; }
     public Instant getCreatedAt() { return createdAt; }
+
+    public boolean isEmailVerified() { return emailVerifiedAt != null; }
+    public Instant getEmailVerifiedAt() { return emailVerifiedAt; }
+    public void markEmailVerified(Instant now) { if (emailVerifiedAt == null) emailVerifiedAt = now; }
+
+    public boolean isMfaEnabled() { return totpEnabledAt != null && totpSecretCiphertext != null; }
+    public String getTotpSecretCiphertext() { return totpSecretCiphertext; }
+    public Long getTotpLastStep() { return totpLastStep; }
+    public void setTotpLastStep(long step) { this.totpLastStep = step; }
+    public String getRecoveryCodeHashes() { return recoveryCodeHashes; }
+    public void setRecoveryCodeHashes(String hashes) { this.recoveryCodeHashes = hashes; }
+
+    /** Stores a new, not yet confirmed secret; any earlier setup is replaced. */
+    public void startMfaSetup(String secretCiphertext) {
+        if (isMfaEnabled()) {
+            throw new IllegalStateException("Two-factor authentication is already on");
+        }
+        this.totpSecretCiphertext = secretCiphertext;
+        this.totpLastStep = null;
+    }
+
+    public void enableMfa(String recoveryHashes, long step, Instant now) {
+        this.totpEnabledAt = now;
+        this.recoveryCodeHashes = recoveryHashes;
+        this.totpLastStep = step;
+    }
+
+    public void disableMfa() {
+        this.totpEnabledAt = null;
+        this.totpSecretCiphertext = null;
+        this.totpLastStep = null;
+        this.recoveryCodeHashes = null;
+    }
 }

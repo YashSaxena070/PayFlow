@@ -13,7 +13,8 @@ public record SessionResponse(
         List<MembershipView> memberships,
         String environment
 ) {
-    public record UserView(UUID id, String email, String fullName, Instant lastLoginAt) {
+    public record UserView(UUID id, String email, String fullName, Instant lastLoginAt, boolean emailVerified,
+                           boolean emailVerificationRequired, boolean mfaEnabled) {
     }
 
     public record MerchantView(UUID id, String name, String brandColor) {

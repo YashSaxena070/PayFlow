@@ -69,7 +69,8 @@ public class SecurityConfig {
                                 "/actuator/info").permitAll()
                         .requestMatchers("/docs", "/docs/**", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs",
                                 "/v3/api-docs/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/register").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/register",
+                                "/api/v1/auth/verify-email").permitAll()
                         .requestMatchers("/api/v1/public/**", "/api/v1/checkout/**", "/api/v1/webhooks/**").permitAll()
                         .requestMatchers("/actuator/prometheus").hasAuthority(AuthenticationFilter.METRICS_AUTHORITY)
                         .requestMatchers("/actuator/**").denyAll()

@@ -13,6 +13,7 @@ import { PERMISSIONS } from './lib/meta';
 const LandingPage = lazy(() => import('./pages/landing/LandingPage'));
 const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'));
+const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'));
 const CheckoutPage = lazy(() => import('./pages/checkout/CheckoutPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
@@ -50,6 +51,7 @@ export default function App() {
                     <Route path="/" element={<LandingPage />} />
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/register" element={<RegisterPage />} />
+                    <Route path="/verify-email" element={<VerifyEmailPage />} />
                     <Route path="/pay/:paymentId" element={<CheckoutPage />} />
 
                     <Route

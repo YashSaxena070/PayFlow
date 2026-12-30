@@ -10,7 +10,6 @@ import { PERMISSIONS } from '../../lib/meta';
 import { usePanel } from '../../lib/hooks';
 import { useAuth } from '../../app/auth';
 import { useToast } from '../../app/toast';
-import { useConfirm } from '../../app/confirm';
 import { Card, PageHeader } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Field, Input, SegmentedControl, Switch } from '../../components/ui/Form';
@@ -154,9 +153,15 @@ export default function ConnectorsPage() {
 function ConnectorDrawer({ open, connector: c, canManage, onClose }: { open: boolean; connector: Connector | null; canManage: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const confirm = useConfirm();
+  const { session } = useAuth();
+  const mfaOn = Boolean(session?.user.mfaEnabled);
   const [credentials, setCredentials] = useState<Record<string, string>>({});
   const [currentPassword, setCurrentPassword] = useState('');
+  const [otp, setOtp] = useState('');
+  // Removing keys stops payments on this gateway, so it asks for the same confirmation as changing them.
+  const [removing, setRemoving] = useState(false);
+  const [removePassword, setRemovePassword] = useState('');
+  const [removeOtp, setRemoveOtp] = useState('');
   const typingKeys = Object.values(credentials).some((v) => v.trim() !== '');
   const [mode, setMode] = useState<'TEST' | 'LIVE'>(c?.mode ?? 'TEST');
   const [priority, setPriority] = useState(String(c?.priority ?? 100));
@@ -177,6 +182,7 @@ function ConnectorDrawer({ open, connector: c, canManage, onClose }: { open: boo
         credentials: Object.keys(typed).length ? typed : undefined,
         // Step-up: the API refuses new gateway keys without the signed-in user's current password.
         currentPassword: Object.keys(typed).length ? currentPassword : undefined,
+        otp: Object.keys(typed).length && mfaOn ? otp.trim() : undefined,
         // The API switches a connector on when it first gets credentials; hold that until they are checked.
         enabled: firstConnect ? false : undefined,
       });
@@ -189,6 +195,7 @@ function ConnectorDrawer({ open, connector: c, canManage, onClose }: { open: boo
     onSuccess: ({ updated, firstCheck }) => {
       setCredentials({});
       setCurrentPassword('');
+      setOtp('');
       setError(null);
       refresh();
       if (firstCheck) {
@@ -215,9 +222,13 @@ function ConnectorDrawer({ open, connector: c, canManage, onClose }: { open: boo
   });
 
   const remove = useMutation({
-    mutationFn: () => api.connectors.removeCredentials(c!.code),
+    mutationFn: () =>
+      api.connectors.removeCredentials(c!.code, { currentPassword: removePassword, otp: mfaOn ? removeOtp.trim() : undefined }),
     onSuccess: () => {
       toast.success('Credentials removed');
+      setRemoving(false);
+      setRemovePassword('');
+      setRemoveOtp('');
       setVerification(null);
       refresh();
     },
@@ -255,7 +266,7 @@ function ConnectorDrawer({ open, connector: c, canManage, onClose }: { open: boo
             <Button variant="ghost" onClick={onClose}>
               Close
             </Button>
-            <Button variant="primary" loading={save.isPending} disabled={!priorityValid || !weightValid || missingRequired || (typingKeys && currentPassword === '')} onClick={() => save.mutate()}>
+            <Button variant="primary" loading={save.isPending} disabled={!priorityValid || !weightValid || missingRequired || (typingKeys && (currentPassword === '' || (mfaOn && otp.trim() === '')))} onClick={() => save.mutate()}>
               {c.configured ? 'Save changes' : 'Connect'}
             </Button>
           </>
@@ -371,22 +382,48 @@ function ConnectorDrawer({ open, connector: c, canManage, onClose }: { open: boo
                   />
                 </Field>
               )}
+              {typingKeys && canManage && mfaOn && (
+                <Field label="Authentication code" htmlFor="step-up-otp" hint="From your authenticator app, or a recovery code.">
+                  <Input id="step-up-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={20} value={otp} onChange={(e) => setOtp(e.target.value)} />
+                </Field>
+              )}
             </div>
-            {c.configured && canManage && c.credentialSource === 'MERCHANT' && (
+            {c.configured && canManage && c.credentialSource === 'MERCHANT' && !removing && (
               <button
-                onClick={async () => {
-                  const ok = await confirm({
-                    title: `Remove ${c.displayName} credentials?`,
-                    description: 'FluxPay stops routing payments to this gateway. Existing payments and refunds are not affected.',
-                    confirmLabel: 'Remove credentials',
-                    tone: 'danger',
-                  });
-                  if (ok) remove.mutate();
-                }}
+                onClick={() => setRemoving(true)}
                 className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-medium text-bad-text hover:underline"
               >
                 <Trash2 className="h-3.5 w-3.5" /> Remove credentials
               </button>
+            )}
+            {c.configured && canManage && c.credentialSource === 'MERCHANT' && removing && (
+              <form
+                className="mt-4 space-y-3 rounded-xl p-4 ring-1 ring-inset ring-bad/25"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (removePassword && (!mfaOn || removeOtp.trim()) && !remove.isPending) remove.mutate();
+                }}
+              >
+                <Callout tone="bad" title={`Remove ${c.displayName} credentials?`}>
+                  FluxPay stops routing payments to this gateway. Existing payments and refunds are not affected. Your team's admins get an email.
+                </Callout>
+                <Field label="Your FluxPay password" htmlFor="remove-password">
+                  <Input id="remove-password" type="password" autoComplete="current-password" value={removePassword} onChange={(e) => setRemovePassword(e.target.value)} autoFocus />
+                </Field>
+                {mfaOn && (
+                  <Field label="Authentication code" htmlFor="remove-otp">
+                    <Input id="remove-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={20} value={removeOtp} onChange={(e) => setRemoveOtp(e.target.value)} />
+                  </Field>
+                )}
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => { setRemoving(false); setRemovePassword(''); setRemoveOtp(''); }}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" variant="danger" size="sm" loading={remove.isPending} disabled={!removePassword || (mfaOn && !removeOtp.trim())}>
+                    Remove credentials
+                  </Button>
+                </div>
+              </form>
             )}
           </section>
 

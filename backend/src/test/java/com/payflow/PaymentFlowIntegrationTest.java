@@ -41,6 +41,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -317,6 +318,64 @@ class PaymentFlowIntegrationTest {
         // Non-credential changes need no password
         call(put("/api/v1/connectors/stripe").header("Authorization", bearer(token))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"priority\":5}"), 200);
+    }
+
+    @Test
+    void twoFactorProtectsSignInAndGatewayKeys() throws Exception {
+        String email = "mfa-" + UUID.randomUUID().toString().substring(0, 8) + "@acme.test";
+        String token = call(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content(Json.write(Map.of("businessName", "MFA Store", "fullName", "Asha Rao", "email", email,
+                        "password", PASSWORD, "countryCode", "IN"))), 201).path("data").path("token").asText();
+
+        // Setup needs the password; the code from the app turns it on and returns recovery codes
+        call(post("/api/v1/auth/mfa/setup").header("Authorization", bearer(token)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\":\"wrong-password-1\"}"), 422);
+        String secret = call(post("/api/v1/auth/mfa/setup").header("Authorization", bearer(token))
+                .contentType(MediaType.APPLICATION_JSON).content(Json.write(Map.of("password", PASSWORD))), 200)
+                .path("data").path("secret").asText();
+        call(post("/api/v1/auth/mfa/enable").header("Authorization", bearer(token)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"000000\"}"), 422);
+        JsonNode codes = call(post("/api/v1/auth/mfa/enable").header("Authorization", bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(Json.write(Map.of("code", com.payflow.identity.service.Totp.codeAt(secret, Instant.now().getEpochSecond())))), 200)
+                .path("data").path("recoveryCodes");
+        assertThat(codes.size()).isEqualTo(10);
+        JsonNode me = call(get("/api/v1/auth/me").header("Authorization", bearer(token)), 200).path("data");
+        assertThat(me.path("user").path("mfaEnabled").asBoolean()).isTrue();
+
+        // Sign-in: the password alone is not enough; wrong codes fail; a recovery code works once
+        JsonNode noCode = call(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(Json.write(Map.of("email", email, "password", PASSWORD))), 401);
+        assertThat(noCode.path("error").path("code").asText()).isEqualTo("MFA_REQUIRED");
+        JsonNode badCode = call(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(Json.write(Map.of("email", email, "password", PASSWORD, "otp", "123456"))), 401);
+        assertThat(badCode.path("error").path("code").asText()).isEqualTo("MFA_INVALID");
+        String recovery = codes.get(0).asText();
+        call(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(Json.write(Map.of("email", email, "password", PASSWORD, "otp", recovery))), 200);
+        call(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(Json.write(Map.of("email", email, "password", PASSWORD, "otp", recovery))), 401);
+
+        // Gateway keys: password alone is refused once two-factor is on
+        JsonNode keys = call(put("/api/v1/connectors/stripe").header("Authorization", bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(Json.write(Map.of("currentPassword", PASSWORD, "credentials",
+                        Map.of("secretKey", STRIPE_KEY, "webhookSecret", STRIPE_WEBHOOK_SECRET)))), 422);
+        assertThat(keys.path("error").path("code").asText()).isEqualTo("MFA_CODE_REQUIRED");
+        call(put("/api/v1/connectors/stripe").header("Authorization", bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(Json.write(Map.of("currentPassword", PASSWORD, "otp", codes.get(1).asText(), "credentials",
+                        Map.of("secretKey", STRIPE_KEY, "webhookSecret", STRIPE_WEBHOOK_SECRET)))), 200);
+
+        // Removing keys needs the same confirmation
+        call(delete("/api/v1/connectors/stripe/credentials").header("Authorization", bearer(token)), 422);
+        call(delete("/api/v1/connectors/stripe/credentials").header("Authorization", bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(Json.write(Map.of("currentPassword", PASSWORD, "otp", codes.get(2).asText()))), 200);
+
+        // A made-up verification token is refused
+        call(post("/api/v1/auth/verify-email").contentType(MediaType.APPLICATION_JSON)
+                .content(Json.write(Map.of("token", "x".repeat(43)))), 400);
     }
 
     private String register() throws Exception {
